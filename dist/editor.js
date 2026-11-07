@@ -330,7 +330,7 @@ document.querySelectorAll('.dropdown').forEach(dropdown=>{
     }
   });
 });
-document.addEventListener('click',event=>{if(!event.target.closest('.dropdown'))closeMenus();});
+document.addEventListener('click',event=>{if(!event.target.closest('.dropdown'))closeMenus();if(!event.target.closest('.media-card'))editor.querySelectorAll('.media-card.selected').forEach(node=>node.classList.remove('selected'));});
 document.addEventListener('selectionchange',()=>{remember();syncToolbar();});
 editor.addEventListener('beforeinput',event=>{
   if(event.inputType==='historyUndo'||event.inputType==='historyRedo'){event.preventDefault();travel(event.inputType==='historyUndo'?-1:1);}
@@ -611,41 +611,98 @@ document.querySelector('#insert-form').onsubmit=async event=>{
   }catch(error){document.querySelector('#insert-error').textContent=error.message;if(!insertDialog.open)insertDialog.showModal();}
 };
 editor.addEventListener('load',event=>{event.target.closest('.media-card')?.classList.remove('failed');},true);
+function minMediaWidth(card, max) {
+  let min = 120;
+  if (card.dataset?.type === 'video') {
+    const video = card.querySelector('video,iframe');
+    const ratio = (video && video.offsetWidth && video.offsetHeight) ? (video.offsetWidth / video.offsetHeight) : (16 / 9);
+    min = Math.ceil(130 * ratio);
+  }
+  return Math.min(min, max);
+}
 function syncMediaHandles(card) {
-  const max=card.parentElement?.clientWidth||card.clientWidth,min=Math.min(120,max);
-  const width=Math.min(max,card.offsetWidth);
-  const height=78+17*(max>min?Math.max(0,(width-min)/(max-min)):1);
-  const value=height.toFixed(2)+'px';
-  if(card.style.getPropertyValue('--handle-height')!==value)card.style.setProperty('--handle-height',value);
-  card.querySelectorAll('.resize-handle').forEach(handle=>{
-    handle.setAttribute('aria-valuemin',min);handle.setAttribute('aria-valuemax',max);handle.setAttribute('aria-valuenow',Math.round(width));
+  const max = card.parentElement?.clientWidth || card.clientWidth;
+  const min = minMediaWidth(card, max);
+  const width = Math.min(max, card.offsetWidth);
+  const mediaHeight = card.offsetHeight || (card.querySelector('img,video,iframe,a')?.offsetHeight) || 0;
+  const height = mediaHeight ? Math.max(28, Math.round(mediaHeight * 0.7)) : 78;
+  const value = height.toFixed(2) + 'px';
+  if (card.style.getPropertyValue('--handle-height') !== value) card.style.setProperty('--handle-height', value);
+  card.querySelectorAll('.resize-handle').forEach(handle => {
+    handle.setAttribute('aria-valuemin', min);
+    handle.setAttribute('aria-valuemax', max);
+    handle.setAttribute('aria-valuenow', Math.round(width));
   });
 }
-const mediaSizes=new ResizeObserver(entries=>entries.forEach(entry=>syncMediaHandles(entry.target)));
-const sizedMedia=new WeakSet();
-function observeMediaSizes(){editor.querySelectorAll('.media-card:not(.file-card)').forEach(card=>{if(!sizedMedia.has(card)){sizedMedia.add(card);mediaSizes.observe(card);}syncMediaHandles(card);});}
-new MutationObserver(observeMediaSizes).observe(editor,{childList:true,subtree:true});
+const mediaSizes = new ResizeObserver(entries => entries.forEach(entry => syncMediaHandles(entry.target)));
+const sizedMedia = new WeakSet();
+function observeMediaSizes() {
+  editor.querySelectorAll('.media-card').forEach(card => {
+    if (!sizedMedia.has(card)) {
+      sizedMedia.add(card);
+      mediaSizes.observe(card);
+    }
+    syncMediaHandles(card);
+  });
+}
+new MutationObserver(observeMediaSizes).observe(editor, { childList: true, subtree: true });
 observeMediaSizes();
-editor.addEventListener('error',event=>{event.target.closest('.media-card')?.classList.add('failed');},true);
-editor.addEventListener('click',event=>{
-  const card=event.target.closest('.media-card');editor.querySelectorAll('.media-card.selected').forEach(node=>node.classList.remove('selected'));card?.classList.add('selected');
-  if(event.target.closest('[data-delete-media]')){beforeChange();card.remove();commit();}
-  const move=event.target.closest('[data-move]');
-  if(move&&card.dataset.type==='image'&&window.imageLayout){window.imageLayout.move(card,move.dataset.move);return;}
-  if(move){beforeChange();const neighbor=move.dataset.move==='up'?card.previousElementSibling:card.nextElementSibling;if(neighbor){if(move.dataset.move==='up')neighbor.before(card);else neighbor.after(card);}commit();}
+editor.addEventListener('error', event => { event.target.closest('.media-card')?.classList.add('failed'); }, true);
+editor.addEventListener('click', event => {
+  const card = event.target.closest('.media-card');
+  editor.querySelectorAll('.media-card.selected').forEach(node => node.classList.remove('selected'));
+  card?.classList.add('selected');
+  if (event.target.closest('[data-delete-media]')) { beforeChange(); card.remove(); commit(); }
+  const move = event.target.closest('[data-move]');
+  if (move && card.dataset.type === 'image' && window.imageLayout) { window.imageLayout.move(card, move.dataset.move); return; }
+  if (move) {
+    beforeChange();
+    const neighbor = move.dataset.move === 'up' ? card.previousElementSibling : card.nextElementSibling;
+    if (neighbor) { if (move.dataset.move === 'up') neighbor.before(card); else neighbor.after(card); }
+    commit();
+  }
   syncToolbar();
 });
-editor.addEventListener('pointerdown',event=>{
-  const handle=event.target.closest('.resize-handle');if(!handle)return;
-  event.preventDefault();beforeChange();
-  const card=handle.closest('.media-card'),width=card.offsetWidth,start=event.clientX,max=card.parentElement.clientWidth,scale=card.getBoundingClientRect().width/card.offsetWidth||1;
+editor.addEventListener('pointerdown', event => {
+  const handle = event.target.closest('.resize-handle');
+  if (!handle) return;
+  event.preventDefault();
+  beforeChange();
+  const card = handle.closest('.media-card');
+  const width = card.offsetWidth;
+  const start = event.clientX;
+  const max = card.parentElement.clientWidth;
+  const scale = card.getBoundingClientRect().width / card.offsetWidth || 1;
+  const min = minMediaWidth(card, max);
   handle.setPointerCapture(event.pointerId);
-  const move=e=>{const next=Math.max(Math.min(120,max),Math.min(max,width+(e.clientX-start)/scale*(handle.classList.contains('left')?-1:1)));card.style.width=(next/max*100)+'%';handle.setAttribute('aria-valuenow',Math.round(next));};
-  const end=()=>{handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',end);handle.removeEventListener('pointercancel',end);commit();};
-  handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',end);handle.addEventListener('pointercancel',end);
+  const move = e => {
+    const next = Math.max(min, Math.min(max, width + (e.clientX - start) / scale * (handle.classList.contains('left') ? -1 : 1)));
+    card.style.width = (next / max * 100) + '%';
+    handle.setAttribute('aria-valuenow', Math.round(next));
+  };
+  const end = () => {
+    handle.removeEventListener('pointermove', move);
+    handle.removeEventListener('pointerup', end);
+    handle.removeEventListener('pointercancel', end);
+    commit();
+  };
+  handle.addEventListener('pointermove', move);
+  handle.addEventListener('pointerup', end);
+  handle.addEventListener('pointercancel', end);
 });
-editor.addEventListener('keydown',event=>{
-  const handle=event.target.closest('.resize-handle');if(handle&&['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();beforeChange();const card=handle.closest('.media-card'),max=card.parentElement.clientWidth;const desired=event.key==='Home'?Math.min(120,max):event.key==='End'?max:card.offsetWidth+(event.key==='ArrowRight'?10:-10);card.style.width=Math.max(Math.min(120,max),Math.min(max,desired))/max*100+'%';syncMediaHandles(card);commit();}
+editor.addEventListener('keydown', event => {
+  const handle = event.target.closest('.resize-handle');
+  if (handle && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+    event.preventDefault();
+    beforeChange();
+    const card = handle.closest('.media-card');
+    const max = card.parentElement.clientWidth;
+    const min = minMediaWidth(card, max);
+    const desired = event.key === 'Home' ? min : event.key === 'End' ? max : card.offsetWidth + (event.key === 'ArrowRight' ? 10 : -10);
+    card.style.width = Math.max(min, Math.min(max, desired)) / max * 100 + '%';
+    syncMediaHandles(card);
+    commit();
+  }
 });
 let dragged=null,dropTarget=null;
 editor.addEventListener('dragstart',event=>{if(!event.target.closest('.move-media')){event.preventDefault();return;}dragged=event.target.closest('.media-card');event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain','media');beforeChange();});
