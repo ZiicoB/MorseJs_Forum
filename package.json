@@ -1,0 +1,15 @@
+{
+  "name": "tottem-editor",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "shiki": "4.6.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "build": "esbuild src/code-block.js --bundle --splitting --format=esm --outdir=dist --minify"
+  }
+}
