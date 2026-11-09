@@ -11,13 +11,11 @@ Editor de texto rico e publicação voltado para a plataforma **TottemCamp / Fó
 
 ### Executando localmente
 1. Abra um terminal na pasta raiz do projeto.
-2. Inicie o servidor embutido:
-   `ash
-   npm start
-   ```
+2. Inicie o servidor embutido: ```npm start```
+  
 3. Acesse no navegador: [http://localhost:3000](http://localhost:3000)
 
-> O servidor local (server.mjs) serve os módulos ES e assets do diretório dist/. Não é necessária nenhuma instalação pesada para rodar a aplicação web.
+> O servidor é local, e não é necessária nenhuma instalação para rodar a aplicação web.
 
 ---
 
@@ -61,9 +59,6 @@ Digite / em uma linha vazia ou durante a edição para abrir o menu rápido de i
 - Configuração de níveis visíveis (H1 a H4), numeração e hierarquia.
 - Links navegáveis diretamente para as seções correspondentes no artigo.
 
-### 7. Correção Ortográfica e Menu do Sistema
-- O corretor ortográfico nativo do navegador fica ativado por padrão em português (pt-BR), sinalizando erros com o sublinhado vermelho.
-- O clique com o botão direito abre o menu de contexto nativo do sistema operacional/navegador para correções rápidas e inclusão de termos no dicionário pessoal.
 
 ---
 
