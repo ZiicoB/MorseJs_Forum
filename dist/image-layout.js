@@ -2,6 +2,10 @@ window.imageLayout=(()=>{
   const GAP=16;
   function rowFor(card){const row=document.createElement('div');row.className='media-row';row.contentEditable='false';row.dataset.align=card.dataset.align||'left';card.before(row);row.append(card);return row;}
   function refresh(){
+    editor.querySelectorAll('.media-card .media-card').forEach(nested=>{
+      const parent=nested.parentElement?.closest('.media-card');
+      if(parent&&parent!==nested){const r=parent.closest('.media-row');if(r)r.after(nested);else parent.after(nested);}
+    });
     editor.querySelectorAll('.media-card[data-type="image"]').forEach(card=>{
       if(!card.closest('.media-row')){
         const width=card.offsetWidth;rowFor(card);
@@ -69,7 +73,7 @@ window.imageLayout=(()=>{
   function end(e){if(!drag)return;const d=drag;drag=null;document.body.classList.remove('media-drag-held');if(d.grip.hasPointerCapture(d.pointerId))d.grip.releasePointerCapture(d.pointerId);clear();if(!d.started)return;
     if(e.type==='pointerup'&&d.target){
       d.card.style.width=d.card.offsetWidth+'px';
-      if(d.target.matches('.media-card[data-type="image"]')){d.after?d.target.after(d.card):d.target.before(d.card);}
+      if(d.target.matches('.media-card[data-type="image"]')){const targetRow=d.target.closest('.media-row');if(targetRow){d.after?d.target.after(d.card):d.target.before(d.card);}else{const row=rowFor(d.target);d.after?row.append(d.card):row.prepend(d.card);}}
       else{const row=document.createElement('div');row.className='media-row';row.contentEditable='false';row.dataset.align=d.card.dataset.align||'left';row.append(d.card);d.after?d.target.after(row):d.target.before(row);}
     }
     refresh();commit();

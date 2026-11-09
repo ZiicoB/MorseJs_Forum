@@ -6,7 +6,7 @@
       const technical=field.matches('textarea,#url,#hex,#picker-hex,[type=url],[type=number],[type=range],[type=color]')||Boolean(field.closest('.code-card,.color-picker,#floating-color-picker'));
       const editable=field.getAttribute('contenteditable')==='true'||field.matches('input:not([type]),input[type=text],input[type=search],textarea');
       if(!technical&&!editable)return;
-      if(field.getAttribute('spellcheck')!=='false')field.setAttribute('spellcheck','false');
+      if(field.getAttribute('spellcheck')!=='true')field.setAttribute('spellcheck','true');
       if(!technical&&field.getAttribute('lang')!=='pt-BR')field.setAttribute('lang','pt-BR');
     });
   }

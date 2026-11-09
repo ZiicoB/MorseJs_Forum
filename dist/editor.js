@@ -1,5 +1,5 @@
 const editor = document.querySelector('#editor');
-const title = document.querySelector('#title');
+const title = document.querySelector('#title') || { value: '', addEventListener() {}, removeEventListener() {} };
 let selection = null;
 let history = [];
 let historyIndex = -1;
@@ -360,7 +360,7 @@ function sanitize(html) {
   });
   return doc.body.innerHTML;
 }
-try { const saved=JSON.parse(localStorage.getItem(storageKey));if(saved){title.value=saved.title||'';editor.innerHTML=sanitize(saved.html||'');presentationDraft=saved.presentation||null;} }catch{}
+try { const saved=JSON.parse(localStorage.getItem(storageKey));if(saved){title.value=saved.title||'';if(saved.html!==undefined)editor.innerHTML=sanitize(saved.html);presentationDraft=saved.presentation||null;} }catch{}
 editor.querySelectorAll('.file-card a').forEach(anchor => {
   const name = fileNameFromURL(anchor.href);
   anchor.replaceChildren(fileIcon(name), document.createTextNode(name));
@@ -657,8 +657,12 @@ editor.addEventListener('click', event => {
   if (move && card.dataset.type === 'image' && window.imageLayout) { window.imageLayout.move(card, move.dataset.move); return; }
   if (move) {
     beforeChange();
-    const neighbor = move.dataset.move === 'up' ? card.previousElementSibling : card.nextElementSibling;
-    if (neighbor) { if (move.dataset.move === 'up') neighbor.before(card); else neighbor.after(card); }
+    card.style.removeProperty('height');
+    card.style.removeProperty('min-height');
+    card.querySelectorAll('video,iframe').forEach(el=>{el.style.removeProperty('height');el.style.removeProperty('min-height');});
+    const targetNode=card.closest('.media-row')||card;
+    const neighbor = move.dataset.move === 'up' ? targetNode.previousElementSibling : targetNode.nextElementSibling;
+    if (neighbor) { if (move.dataset.move === 'up') neighbor.before(targetNode); else neighbor.after(targetNode); }
     commit();
   }
   syncToolbar();
@@ -711,7 +715,18 @@ editor.addEventListener('dragover',event=>{
   let target=elementOf(event.target);while(target&&target.parentElement!==editor&&!target.parentElement?.classList.contains('fold-body'))target=target.parentElement;
   dropTarget=target&&target!==dragged&&!dragged.contains(target)?target:null;dropTarget?.classList.add('drop-before');
 });
-editor.addEventListener('drop',event=>{event.preventDefault();if(!dragged)return;if(dropTarget)dropTarget.before(dragged);else editor.append(dragged);editor.querySelectorAll('.drop-before').forEach(node=>node.classList.remove('drop-before'));dragged=null;dropTarget=null;commit();});
+editor.addEventListener('drop',event=>{
+  event.preventDefault();if(!dragged)return;
+  let target=dropTarget;
+  if(target?.closest('.media-card'))target=target.closest('.media-row')||target.closest('.media-card');
+  const toMove=dragged.closest('.media-row')||dragged;
+  if(target&&target!==toMove&&!toMove.contains(target))target.before(toMove);
+  else if(!target)editor.append(toMove);
+  editor.querySelectorAll('.drop-before').forEach(node=>node.classList.remove('drop-before'));
+  dragged=null;dropTarget=null;
+  window.imageLayout?.refresh();
+  commit();
+});
 editor.addEventListener('dragend',()=>{editor.querySelectorAll('.drop-before').forEach(node=>node.classList.remove('drop-before'));dragged=null;dropTarget=null;});
 
 document.querySelector('#collapse').onclick=()=>{
