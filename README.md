@@ -58,7 +58,9 @@ Digite / em uma linha vazia ou durante a edição para abrir o menu rápido de i
 - Geração automática de sumário a partir dos cabeçalhos do documento.
 - Configuração de níveis visíveis (H1 a H4), numeração e hierarquia.
 - Links navegáveis diretamente para as seções correspondentes no artigo.
+<img width="500" height="448" alt="image" src="https://github.com/user-attachments/assets/4f165d0d-50ce-4da3-ae2c-e1375697c887" />
 
+<img width="500" height="448" alt="image" src="https://github.com/user-attachments/assets/05bec3fc-3baa-4176-9353-2c639e9604ff" />
 
 ---
 
