@@ -86,7 +86,6 @@ function save() {
   updateCounters();
   try {
     localStorage.setItem(storageKey,JSON.stringify({title:title.value,html:cleanHTML(),presentation:window.pagePresentation?.snapshot()||presentationDraft}));
-    document.querySelector('#save').textContent = 'Rascunho salvo neste navegador';
   } catch { document.querySelector('#save').textContent = 'Armazenamento cheio · exporte para salvar'; }
 }
 function commit() {
