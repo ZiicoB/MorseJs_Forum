@@ -1,4 +1,4 @@
-# Morsejs Editor (TottemCamp Fórum)
+# MorseJs_Forum (TottemCamp Fórum)
 
 Editor de texto rico e publicação voltado para a plataforma **TottemCamp / Fórum**. O projeto combina formatação avançada de texto, realce de sintaxe de código com Shiki, manipulação e anotação visual de imagens, blocos de tabelas interativas, comandos rápidos por barra (/) e suporte a múltiplos modos de layout e exportação em HTML.
 
