@@ -6,6 +6,7 @@ import {
   EditorHistory,
   bookmarkOf,
   closeDialog,
+  copyText,
   elementOf,
   emptyParagraph,
   hasContent,
@@ -13,6 +14,7 @@ import {
   moveMenuFocus,
   node,
   rangeOf,
+  removeBlock,
   selectRange,
   showDialog,
   type EditorCore,
@@ -1082,7 +1084,8 @@ export function createForumDocumentEditor(host: HTMLElement, options: ForumEdito
 
   /* Janela de link ------------------------------------------------------------ */
   const linkDialog = node('dialog', { class: 'forum-doc__dialog', 'aria-label': t('Inserir link') });
-  const linkForm = node('form');
+  // A validação é a nossa (aceita endereço sem "https://"); a do navegador bloquearia.
+  const linkForm = node('form', { novalidate: '' });
   const urlInput = node('input', { type: 'url', spellcheck: 'false', required: '', placeholder: 'https://' });
   const textInput = node('input', { required: '' });
   const urlLabel = node('label', {}, t('Endereço do link'));
@@ -1323,15 +1326,13 @@ export function createForumDocumentEditor(host: HTMLElement, options: ForumEdito
       const code = card.querySelector('pre')?.textContent ?? '';
       if (action === 'edit') core.requestCode(code, card);
       else if (action === 'copy') {
-        navigator.clipboard
-          .writeText(code)
-          .then(() => announce(t('Código copiado.')))
-          .catch(() => announce(t('A cópia foi bloqueada pelo navegador. Use Ctrl+C ou Ctrl+X.')));
+        void copyText(root, signal, code).then((copied) =>
+          announce(copied ? t('Código copiado.') : t('A cópia foi bloqueada pelo navegador. Use Ctrl+C ou Ctrl+X.')),
+        );
       } else if (action === 'delete') {
         beforeChange();
-        const parent = card.parentElement;
-        card.remove();
-        if (parent) ensureEditableEdges(parent);
+        removeBlock(editor, card, ensureEditableEdges);
+        remember();
         commit();
       }
     },

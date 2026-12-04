@@ -1,5 +1,6 @@
 import {
   closeDialog,
+  copyText,
   elementOf,
   hidePopup,
   isPopoverOpen,
@@ -347,26 +348,19 @@ export function setupTables(core: EditorCore) {
     return direction * collator.compare(left, right);
   }
   async function copyTable() {
-    try {
-      const table = active?.querySelector('table')?.cloneNode(true) as HTMLTableElement | undefined;
-      if (!table) return;
+    const table = active?.querySelector('table')?.cloneNode(true) as HTMLTableElement | undefined;
+    if (table) {
       table
         .querySelectorAll('[contenteditable]')
         .forEach((element) => element.removeAttribute('contenteditable'));
       const plain = rows()
         .map((row) => Array.from(row.cells, (c) => c.innerText).join('\t'))
         .join('\n');
-      if ('ClipboardItem' in window)
-        await navigator.clipboard.write([
-          new ClipboardItem({
-            'text/html': new Blob([table.outerHTML], { type: 'text/html' }),
-            'text/plain': new Blob([plain], { type: 'text/plain' }),
-          }),
-        ]);
-      else await navigator.clipboard.writeText(plain);
-      core.announce(t('Tabela copiada.'));
-    } catch {
-      core.announce(t('O navegador bloqueou a cópia. Permita o acesso à área de transferência.'));
+      core.announce(
+        (await copyText(root, signal, plain, table.outerHTML))
+          ? t('Tabela copiada.')
+          : t('O navegador bloqueou a cópia. Permita o acesso à área de transferência.'),
+      );
     }
     closeTableMenus();
   }

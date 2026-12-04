@@ -177,4 +177,82 @@ describe('links automáticos', () => {
     expect(linkify(root, false)).toBe(true);
     expect(root.innerHTML).toBe('abra <a href="https://exemplo.com/">https://exemplo.com</a>');
   });
+
+  it('funciona no corpo do retrátil e nas células, mas não nas áreas fixas', () => {
+    const { controller } = mount({
+      initialValue:
+        `${RICH_PREFIX}<details data-fold open><summary>Veja www.fixo.com aqui</summary><div><p>leia https://dentro.com/a hoje</p></div></details>` +
+        '<table><tbody><tr><td><p>site www.celula.org fim</p></td></tr></tbody></table>',
+    });
+    linkify(controller.editor, false);
+    const links = Array.from(controller.editor.querySelectorAll('a'), (anchor) => anchor.getAttribute('href'));
+    expect(links).toContain('https://dentro.com/a');
+    expect(links).toContain('https://www.celula.org/');
+  });
+});
+
+describe('menu do botão direito', () => {
+  it('abre com as ações de edição dentro do retrátil e da tabela', () => {
+    const { controller, host } = mount({
+      initialValue:
+        `${RICH_PREFIX}<details data-fold open><summary>Mais</summary><div><p>dentro</p></div></details>` +
+        '<table><tbody><tr><td><p>célula</p></td></tr></tbody></table>',
+    });
+    const menu = host.querySelector('.forum-doc__context-menu');
+    for (const text of ['dentro', 'célula']) {
+      const target = textNode(controller.editor, text).parentElement as HTMLElement;
+      const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 });
+      target.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+      expect(menu?.textContent).toContain('Selecionar tudo');
+    }
+  });
+
+  it('Shift + botão direito deixa o menu do navegador', () => {
+    const { controller } = mount({ initialValue: 'texto' });
+    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, shiftKey: true });
+    textNode(controller.editor, 'texto').parentElement?.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+  });
+});
+
+describe('blocos removidos pelos botões', () => {
+  it('devolvem o cursor ao editor no lugar do bloco', () => {
+    const card = crypto.randomUUID();
+    const { controller } = mount({
+      initialValue: `${RICH_PREFIX}<p>antes</p><figure data-card="${card}"></figure><p>depois</p>`,
+      onPrepareMedia: () => Promise.resolve(crypto.randomUUID()),
+    });
+    const remove = controller.editor.querySelector<HTMLElement>('.media-card [data-media-action="delete"]');
+    expect(remove).not.toBeNull();
+    remove?.click();
+    expect(controller.editor.querySelector('.media-card')).toBeNull();
+    expect(document.activeElement).toBe(controller.editor);
+    expect(document.getSelection()?.anchorNode).toBe(textNode(controller.editor, 'depois').parentElement);
+    expect(document.getSelection()?.anchorOffset).toBe(0);
+    // Sem formatação nenhuma, o valor volta a ser texto simples.
+    expect(controller.getValue()).toBe('antes\ndepois');
+  });
+});
+
+describe('cópia', () => {
+  it('usa o comando antigo quando o navegador nega a área de transferência', async () => {
+    const { copyText } = await import('../src/core');
+    const host = document.createElement('div');
+    document.body.append(host);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: () => Promise.reject(new DOMException('negado', 'NotAllowedError')) },
+    });
+    let copied = '';
+    vi.spyOn(document, 'execCommand').mockImplementation((command) => {
+      if (command === 'copy') copied = host.querySelector('textarea')?.value ?? '';
+      return command === 'copy';
+    });
+    const controller = new AbortController();
+    expect(await copyText(host, controller.signal, 'https://exemplo.com/a.png')).toBe(true);
+    expect(copied).toBe('https://exemplo.com/a.png');
+    expect(host.querySelector('textarea')).toBeNull();
+    controller.abort();
+  });
 });

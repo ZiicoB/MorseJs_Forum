@@ -1,5 +1,5 @@
 import { ensureEditableEdges, mediaCard } from './blocks';
-import { closeDialog, elementOf, node, showDialog, type EditorCore } from './core';
+import { closeDialog, elementOf, node, removeBlock, showDialog, type EditorCore } from './core';
 
 export interface MediaOptions {
   maxMedia: number;
@@ -34,7 +34,7 @@ export function setupMedia(core: EditorCore, options: MediaOptions) {
 
   /* Janela -------------------------------------------------------------- */
   const dialog = node('dialog', { class: 'forum-doc__dialog', 'aria-label': t('Adicionar mídia') });
-  const form = node('form');
+  const form = node('form', { novalidate: '' });
   const input = node('input', { type: 'url', spellcheck: 'false', required: '', placeholder: 'https://' });
   const label = node('label', {}, t('Link da imagem'));
   label.append(input);
@@ -162,9 +162,8 @@ export function setupMedia(core: EditorCore, options: MediaOptions) {
       const action = target?.closest<HTMLElement>('[data-media-action]')?.dataset['mediaAction'];
       if (action === 'delete') {
         core.beforeChange();
-        const parent = card.parentElement;
-        card.remove();
-        if (parent) ensureEditableEdges(parent);
+        removeBlock(editor, card, ensureEditableEdges);
+        core.remember();
         core.commit();
       } else if (action === 'up' || action === 'down') move(card, action);
       else if (action === 'view') options.view(card);
@@ -189,9 +188,8 @@ export function setupMedia(core: EditorCore, options: MediaOptions) {
       if (event.key === 'Delete' || event.key === 'Backspace') {
         event.preventDefault();
         core.beforeChange();
-        const parent = card.parentElement;
-        card.remove();
-        if (parent) ensureEditableEdges(parent);
+        removeBlock(editor, card, ensureEditableEdges);
+        core.remember();
         core.commit();
       } else if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
         event.preventDefault();

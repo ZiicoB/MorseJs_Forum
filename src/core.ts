@@ -47,6 +47,86 @@ export function elementOf(node: Node | null | undefined): HTMLElement | null {
   return node instanceof HTMLElement ? node : node.parentElement;
 }
 
+/**
+ * Diz se o elemento fica numa área de texto editável: o corpo de um retrátil ou de
+ * uma célula é editável mesmo dentro de um bloco com contenteditable="false"; os
+ * controles (data-editor-ui) e as áreas fixas ficam de fora.
+ */
+export function isEditableArea(element: Element): boolean {
+  if (element.closest('[data-editor-ui]')) return false;
+  return element.closest('[contenteditable]')?.getAttribute('contenteditable') !== 'false';
+}
+
+/**
+ * Copia texto (e, se houver, HTML) para a área de transferência. Quando o navegador
+ * nega a API (alguns navegadores embutidos), usa o comando antigo num campo oculto
+ * dentro de `host` (que deve estar dentro da janela modal aberta, se houver).
+ */
+export async function copyText(host: HTMLElement, signal: AbortSignal, plain: string, html?: string): Promise<boolean> {
+  try {
+    if (html && 'ClipboardItem' in window) {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          'text/html': new Blob([html], { type: 'text/html' }),
+          'text/plain': new Blob([plain], { type: 'text/plain' }),
+        }),
+      ]);
+    } else await navigator.clipboard.writeText(plain);
+    return true;
+  } catch {
+    const active = document.activeElement;
+    const selection = document.getSelection();
+    const saved = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
+    const field = node('textarea', { readonly: '', tabindex: '-1', 'aria-hidden': 'true' });
+    field.value = plain;
+    field.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none';
+    field.addEventListener(
+      'copy',
+      (event) => {
+        if (!html || !event.clipboardData) return;
+        event.clipboardData.setData('text/html', html);
+        event.clipboardData.setData('text/plain', plain);
+        event.preventDefault();
+      },
+      { once: true, signal },
+    );
+    host.append(field);
+    field.select();
+    let copied = false;
+    try {
+      copied = document.execCommand('copy');
+    } catch {
+      copied = false;
+    }
+    field.remove();
+    if (active instanceof HTMLElement) active.focus({ preventScroll: true });
+    if (saved) selectRange(saved);
+    return copied;
+  }
+}
+
+/**
+ * Remove um bloco (imagem, código) e devolve o cursor ao editor no lugar dele, para
+ * que o foco não fique no <body> e os atalhos (Ctrl+Z) continuem funcionando.
+ */
+export function removeBlock(editor: HTMLElement, block: HTMLElement, fixEdges: (parent: HTMLElement) => void) {
+  const parent = block.parentElement;
+  const next = block.nextSibling;
+  const previous = block.previousSibling;
+  block.remove();
+  if (parent) fixEdges(parent);
+  editor.focus({ preventScroll: true });
+  const range = document.createRange();
+  if (next?.isConnected) range.setStart(next, 0);
+  else if (previous?.isConnected) {
+    range.selectNodeContents(previous);
+    range.collapse(false);
+  } else if (parent?.isConnected) range.setStart(parent, 0);
+  else return;
+  range.collapse(true);
+  selectRange(range);
+}
+
 export function hasContent(node: Node): boolean {
   if (node.textContent?.replace(/\u200b/g, '').trim()) return true;
   return node instanceof Element && Boolean(node.querySelector('img,hr'));

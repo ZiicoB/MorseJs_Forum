@@ -1,5 +1,5 @@
 import { mediaCard } from './blocks';
-import { closeDialog, node, showDialog, type EditorCore } from './core';
+import { closeDialog, copyText, node, showDialog, type EditorCore } from './core';
 import { iconMarkup, type ForumIconName } from './icons';
 import { ANNOTATION_DEFAULT_COLOR } from './palette';
 
@@ -327,12 +327,9 @@ export function setupImageViewer(core: EditorCore, options: ImageViewerOptions) 
   copyLink.addEventListener(
     'click',
     async () => {
-      try {
-        await navigator.clipboard.writeText(photo.src);
-        status.textContent = t('Link copiado para a área de transferência.');
-      } catch {
-        status.textContent = t('Não foi possível copiar o link.');
-      }
+      status.textContent = (await copyText(dialog, signal, photo.src))
+        ? t('Link copiado para a área de transferência.')
+        : t('Não foi possível copiar o link.');
     },
     on,
   );

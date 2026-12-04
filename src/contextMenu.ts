@@ -1,4 +1,4 @@
-import { hidePopup, isPopoverOpen, node, selectRange, showPopup, type EditorCore } from './core';
+import { copyText, hidePopup, isEditableArea, isPopoverOpen, node, selectRange, showPopup, type EditorCore } from './core';
 
 export interface ContextMenuOptions {
   undo(): void;
@@ -57,17 +57,16 @@ export function setupContextMenu(core: EditorCore, options: ContextMenuOptions) 
   };
 
   async function copy(current: Context, cut: boolean) {
-    try {
-      await navigator.clipboard.writeText(current.text);
-      if (!cut) return;
-      restoreContext(current);
-      core.beforeChange();
-      document.execCommand('delete');
-      core.remember();
-      core.commit();
-    } catch {
+    if (!(await copyText(menu.parentElement ?? root, signal, current.text))) {
       core.announce(t('A cópia foi bloqueada pelo navegador. Use Ctrl+C ou Ctrl+X.'));
+      return;
     }
+    if (!cut) return;
+    restoreContext(current);
+    core.beforeChange();
+    document.execCommand('delete');
+    core.remember();
+    core.commit();
   }
   async function paste(current: Context) {
     try {
@@ -82,12 +81,8 @@ export function setupContextMenu(core: EditorCore, options: ContextMenuOptions) 
     }
   }
   async function copyLink(url: string) {
-    try {
-      await navigator.clipboard.writeText(url);
-      core.announce(t('Link copiado para a área de transferência.'));
-    } catch {
-      core.announce(t('Não foi possível copiar o link.'));
-    }
+    const copied = await copyText(menu.parentElement ?? root, signal, url);
+    core.announce(copied ? t('Link copiado para a área de transferência.') : t('Não foi possível copiar o link.'));
   }
 
   function position(x: number, y: number) {
@@ -102,7 +97,7 @@ export function setupContextMenu(core: EditorCore, options: ContextMenuOptions) 
     const selection = document.getSelection();
     const range =
       selection?.rangeCount && editor.contains(selection.anchorNode) ? selection.getRangeAt(0).cloneRange() : null;
-    const inEditor = editor.contains(target) && !target.closest('[data-editor-ui],[contenteditable="false"]');
+    const inEditor = editor.contains(target) && isEditableArea(target);
     const current: Context = { range, text: range?.toString() ?? '', editable: inEditor };
     context = current;
     if (inEditor) core.commit();

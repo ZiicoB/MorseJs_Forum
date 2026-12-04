@@ -1,4 +1,4 @@
-import { elementOf, selectRange } from './core';
+import { elementOf, isEditableArea, selectRange } from './core';
 import type { Translate } from './i18n';
 
 export type SpoilerType = 'spoiler' | 'sensivel' | '18plus';
@@ -101,10 +101,12 @@ export function linkify(root: HTMLElement, onlyFinished = true): boolean {
         ]
       : [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode: (current) =>
-      current.parentElement?.closest(`a, code, pre, ${SPOILER}, [data-editor-ui], [contenteditable="false"]`)
+    acceptNode: (current) => {
+      const parent = current.parentElement;
+      return !parent || !isEditableArea(parent) || parent.closest(`a, code, pre, ${SPOILER}`)
         ? NodeFilter.FILTER_REJECT
-        : NodeFilter.FILTER_ACCEPT,
+        : NodeFilter.FILTER_ACCEPT;
+    },
   });
   const nodes: Text[] = [];
   while (walker.nextNode()) nodes.push(walker.currentNode as Text);
