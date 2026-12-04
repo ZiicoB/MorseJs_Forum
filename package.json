@@ -29,6 +29,7 @@
     "build": "tsup && node scripts/copy-css.mjs",
     "build:demo": "vite build",
     "preview": "vite preview",
+    "messages": "node scripts/messages.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "lint:css": "stylelint \"src/**/*.css\" \"demo/**/*.css\"",
