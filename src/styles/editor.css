@@ -286,50 +286,31 @@
 }
 
 /*
- * Conteúdo oculto (spoiler): partículas em movimento por cima do texto, como no
- * Telegram. Quem escreve vê o texto ao passar o mouse ou com o cursor dentro dele.
+ * Conteúdo oculto (spoiler), como no Telegram: o texto some e as partículas (desenhadas
+ * por src/spoiler.ts no canvas .forum-doc__dust) ficam no lugar dele. Quem escreve vê o
+ * texto ao passar o mouse ou com o cursor dentro dele.
  */
-@keyframes forum-doc-dust {
-  to {
-    background-position: 9px -9px, -13px 11px, 7px 12px, -11px -7px;
-  }
-}
-
-@keyframes forum-doc-twinkle {
-  from {
-    opacity: 1;
-  }
-
-  to {
-    opacity: 0.72;
-  }
+.forum-doc .forum-doc__dust {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
 }
 
 .forum-doc .forum-doc__body [data-spoiler="true"]:not(.media-card) {
-  --forum-doc-dust: currentcolor;
-
-  padding: 0 2px;
+  padding: 0 1px;
   -webkit-text-fill-color: transparent;
-  background-color: color-mix(in srgb, currentcolor 10%, transparent);
-  background-image:
-    radial-gradient(circle at 20% 30%, var(--forum-doc-dust) 0.7px, transparent 1.3px),
-    radial-gradient(circle at 70% 65%, var(--forum-doc-dust) 0.6px, transparent 1.2px),
-    radial-gradient(circle at 45% 85%, var(--forum-doc-dust) 0.8px, transparent 1.4px),
-    radial-gradient(circle at 85% 15%, var(--forum-doc-dust) 0.5px, transparent 1px);
-  background-size: 9px 9px, 13px 11px, 7px 12px, 11px 7px;
-  animation: forum-doc-dust 2.6s linear infinite, forum-doc-twinkle 1.8s ease-in-out infinite alternate;
   border-radius: 4px;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
-  transition: -webkit-text-fill-color 0.2s;
+  transition:
+    -webkit-text-fill-color 0.3s,
+    background-color 0.3s;
 }
 
 .forum-doc .forum-doc__body [data-spoiler="true"]:not(.media-card):hover,
 .forum-doc .forum-doc__body [data-spoiler="true"]:not(.media-card).is-revealed {
   -webkit-text-fill-color: currentcolor;
-  background-image: none;
-  animation: none;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentcolor 30%, transparent);
+  background-color: color-mix(in srgb, currentcolor 10%, transparent);
 }
 
 /* Lista de tarefas */
@@ -749,35 +730,45 @@
   width: auto;
 }
 
-/* Alças laterais de largura */
+/*
+ * Alças laterais de largura: uma barra afastada da imagem. A área de toque (20px) encosta
+ * na imagem, para o mouse ir da imagem até a alça sem ela sumir.
+ */
 .forum-doc .forum-doc__body .media-resize {
   position: absolute;
   top: 50%;
   z-index: 2;
-  width: 8px;
-  height: 44px;
-  margin-top: -22px;
-  background-color: var(--tc-accent);
-  border: 2px solid var(--tc-menu-bg);
-  border-radius: 6px;
-  box-shadow: var(--tc-shadow-sm);
+  width: 20px;
+  height: clamp(40px, 28%, 96px);
   cursor: ew-resize;
   opacity: 0;
   transition: opacity 0.15s;
+  transform: translateY(-50%);
   touch-action: none;
 }
 
+.forum-doc .forum-doc__body .media-resize::before {
+  position: absolute;
+  inset: 0 8px;
+  content: "";
+  background-color: var(--tc-accent);
+  border-radius: 3px;
+  box-shadow: var(--tc-shadow-sm);
+}
+
 .forum-doc .forum-doc__body .media-resize--left {
-  left: -5px;
+  left: -20px;
 }
 
 .forum-doc .forum-doc__body .media-resize--right {
-  right: -5px;
+  right: -20px;
 }
 
 .forum-doc .forum-doc__body .media-card:hover .media-resize,
 .forum-doc .forum-doc__body .media-card.is-selected .media-resize,
-.forum-doc .forum-doc__body .media-card.is-resizing .media-resize {
+.forum-doc .forum-doc__body .media-card.is-resizing .media-resize,
+.forum-doc .forum-doc__body .video-card:hover .media-resize,
+.forum-doc .forum-doc__body .video-card.is-resizing .media-resize {
   opacity: 1;
 }
 
@@ -791,7 +782,7 @@
 }
 
 .forum-doc .forum-doc__body .media-card[data-spoiler="true"] img {
-  filter: blur(18px) saturate(0.7);
+  filter: blur(22px) brightness(0.85);
   clip-path: inset(0 round 8px);
   transition: filter 0.25s;
 }
@@ -802,40 +793,19 @@
   position: absolute;
   inset: 0;
   display: block;
-  background-color: color-mix(in srgb, var(--tc-black) 25%, transparent);
-  background-image:
-    radial-gradient(circle at 20% 30%, var(--forum-doc-dust) 0.7px, transparent 1.3px),
-    radial-gradient(circle at 70% 65%, var(--forum-doc-dust) 0.6px, transparent 1.2px),
-    radial-gradient(circle at 45% 85%, var(--forum-doc-dust) 0.8px, transparent 1.4px),
-    radial-gradient(circle at 85% 15%, var(--forum-doc-dust) 0.5px, transparent 1px);
-  background-size: 9px 9px, 13px 11px, 7px 12px, 11px 7px;
-  animation: forum-doc-dust 2.6s linear infinite, forum-doc-twinkle 1.8s ease-in-out infinite alternate;
+  background-color: color-mix(in srgb, var(--tc-black) 12%, transparent);
   border-radius: 8px;
   pointer-events: none;
   transition: opacity 0.25s;
 }
 
+/* Com o mouse em cima, só clareia um pouco: a imagem continua difícil de enxergar. */
 .forum-doc .forum-doc__body .media-card[data-spoiler="true"]:hover img {
-  filter: blur(4px);
+  filter: blur(15px) brightness(0.9);
 }
 
 .forum-doc .forum-doc__body .media-card[data-spoiler="true"]:hover .media-spoiler {
-  opacity: 0.35;
-  /* Sem o brilho, que mexe na opacidade e anularia o clarear. */
-  animation: forum-doc-dust 2.6s linear infinite;
-}
-
-/* Depois das regras acima, para valer sobre elas. */
-@media (prefers-reduced-motion: reduce) {
-  /* Sem deslocamento: as partículas ficam paradas e só piscam devagar. */
-  .forum-doc .forum-doc__body [data-spoiler="true"]:not(.media-card),
-  .forum-doc .forum-doc__body .media-card[data-spoiler="true"] .media-spoiler {
-    animation: forum-doc-twinkle 3s ease-in-out infinite alternate;
-  }
-
-  .forum-doc .forum-doc__body .media-card[data-spoiler="true"]:hover .media-spoiler {
-    animation: none;
-  }
+  opacity: 0.6;
 }
 
 .forum-doc .forum-doc__body .media-tools [aria-pressed="true"] {
@@ -889,8 +859,109 @@
 
 .forum-doc .forum-doc__body .media-card:hover .media-tools,
 .forum-doc .forum-doc__body .media-card:focus-within .media-tools,
-.forum-doc .forum-doc__body .media-card.is-selected .media-tools {
+.forum-doc .forum-doc__body .media-card.is-selected .media-tools,
+.forum-doc .forum-doc__body .video-card:hover .media-tools,
+.forum-doc .forum-doc__body .video-card:focus-within .media-tools {
   opacity: 1;
+}
+
+/*
+ * Vídeo: quadro 16:9 com a capa e o play (como o player do YouTube). O player só entra
+ * no clique. A cor do play pode vir do app por --tc-video-play.
+ */
+.forum-doc .forum-doc__body .video-card {
+  position: relative;
+  width: min(100%, 640px);
+  margin: 16px 0;
+  border-radius: 10px;
+  outline: none;
+}
+
+.forum-doc .forum-doc__body .video-card[data-width] {
+  width: var(--media-width);
+}
+
+.forum-doc .forum-doc__body .video-card[data-media-align="center"] {
+  margin-inline: auto;
+}
+
+.forum-doc .forum-doc__body .video-card[data-media-align="right"] {
+  margin-left: auto;
+}
+
+.forum-doc .forum-doc__body .video-frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background-color: var(--tc-black);
+  border: 1px solid var(--tc-border);
+  border-radius: 10px;
+}
+
+.forum-doc .forum-doc__body .video-frame > iframe,
+.forum-doc .forum-doc__body .video-frame > video,
+.forum-doc .forum-doc__body .video-thumb {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.forum-doc .forum-doc__body .video-thumb {
+  object-fit: cover;
+}
+
+.forum-doc .forum-doc__body .video-play {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 48px;
+  padding: 0;
+  color: var(--tc-white);
+  background-color: color-mix(in srgb, var(--tc-black) 70%, transparent);
+  border: 0;
+  border-radius: 14px;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.forum-doc .forum-doc__body .video-card--youtube .video-play,
+.forum-doc .forum-doc__body .video-play:hover,
+.forum-doc .forum-doc__body .video-play:focus-visible {
+  background-color: var(--tc-video-play, var(--tc-danger-text));
+}
+
+.forum-doc .forum-doc__body .video-play svg {
+  width: 30px;
+  height: 30px;
+  fill: currentcolor;
+}
+
+.forum-doc .forum-doc__body .video-watch {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 6px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tc-white);
+  text-decoration: none;
+  background-color: color-mix(in srgb, var(--tc-black) 70%, transparent);
+  border-radius: 6px;
+}
+
+.forum-doc .forum-doc__body .video-watch:hover,
+.forum-doc .forum-doc__body .video-watch:focus-visible {
+  text-decoration: underline;
+}
+
+/* Tocando: as ferramentas não ficam por cima dos controles do player. */
+.forum-doc .forum-doc__body .video-card.is-playing .media-tools {
+  top: -38px;
 }
 
 .forum-doc .forum-doc__body .media-tools button {

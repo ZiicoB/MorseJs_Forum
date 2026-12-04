@@ -7,6 +7,8 @@ import {
   blockWidth,
   mediaAlignment,
   type LinkKind,
+  type VideoSource,
+  videoSource,
   type MediaAlignment,
 } from './format/rules';
 import type { Translate } from './i18n';
@@ -281,6 +283,115 @@ export function linkCard({ t }: BlockContext, href: string, kind: LinkKind): HTM
   return card;
 }
 
+/** Largura e alinhamento de um vídeo (gravados no `<p>` do link). */
+export interface VideoLayout {
+  width?: number | null | undefined;
+  align?: MediaAlignment | null | undefined;
+}
+
+const VIDEO_SITE = { youtube: 'YouTube', vimeo: 'Vimeo' } as const;
+
+/**
+ * Vídeo do YouTube, do Vimeo ou de arquivo: um quadro com a capa e o botão de play. O player
+ * só é carregado no clique (`playVideo`), dentro do quadro. É gravado como o link
+ * (`<p><a href>`), com largura e alinhamento; o player nunca é gravado.
+ */
+export function videoCard({ t }: BlockContext, href: string, source: VideoSource, layout: VideoLayout = {}): HTMLElement {
+  const site = source.provider === 'file' ? null : VIDEO_SITE[source.provider];
+  const card = node('div', {
+    class: `video-card video-card--${source.provider}`,
+    contenteditable: 'false',
+    tabindex: '-1',
+    role: 'group',
+    'data-video-card': source.provider,
+    'data-href': href,
+    'aria-label': site ? t('Vídeo do {site}', { site }) : t('Vídeo'),
+  });
+  const frame = node('div', { class: 'video-frame', 'data-editor-ui': '' });
+  if (source.provider === 'youtube') {
+    // Só a capa (uma imagem do próprio YouTube); o player e os scripts vêm depois do clique.
+    frame.append(
+      node('img', {
+        class: 'video-thumb',
+        src: `https://i.ytimg.com/vi/${source.id}/hqdefault.jpg`,
+        alt: '',
+        loading: 'lazy',
+        draggable: 'false',
+        referrerpolicy: 'no-referrer',
+      }),
+    );
+  }
+  const play = node('button', {
+    type: 'button',
+    class: 'video-play',
+    'data-video-action': 'play',
+    'aria-label': t('Reproduzir vídeo'),
+    'data-tooltip': t('Reproduzir vídeo'),
+  });
+  play.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+  const watch = node(
+    'a',
+    { class: 'video-watch', href, target: '_blank', rel: 'noopener noreferrer' },
+    site ? t('Assista no {site}', { site }) : t('Abrir vídeo'),
+  );
+  frame.append(play, watch);
+
+  const tools = node('span', { class: 'media-tools', 'data-editor-ui': '' });
+  const tool = (action: string, label: string, icon: Parameters<typeof iconMarkup>[0]) => {
+    const button = node('button', { type: 'button', 'data-video-action': action, 'aria-label': label, 'data-tooltip': label });
+    button.innerHTML = iconMarkup(icon);
+    return button;
+  };
+  const grip = tool('drag', t('Arrastar vídeo'), 'grip');
+  grip.classList.add('media-grip');
+  tools.append(
+    grip,
+    tool('up', t('Mover para cima'), 'up'),
+    tool('down', t('Mover para baixo'), 'down'),
+    tool('align', t('Alinhar vídeo'), 'center'),
+    tool('delete', t('Remover vídeo'), 'close'),
+  );
+  const handle = (side: 'left' | 'right') =>
+    node('span', {
+      class: `media-resize media-resize--${side}`,
+      'data-editor-ui': '',
+      'data-media-resize': side,
+      role: 'separator',
+      'aria-orientation': 'vertical',
+      'aria-label': t('Arraste para mudar a largura do vídeo'),
+    });
+  card.append(frame, tools, handle('left'), handle('right'));
+  setMediaWidth(card, layout.width ?? null);
+  setMediaAlign(card, layout.align ?? null);
+  return card;
+}
+
+/** Troca a capa pelo player, que começa a tocar dentro do quadro. */
+export function playVideo({ t }: BlockContext, card: HTMLElement) {
+  const frame = card.querySelector<HTMLElement>(':scope > .video-frame');
+  const href = card.dataset['href'];
+  const source = href ? videoSource(href) : null;
+  if (!frame || !source || card.classList.contains('is-playing')) return;
+  let player: HTMLElement;
+  if (source.provider === 'file') {
+    player = node('video', { src: source.href, controls: '', autoplay: '', playsinline: '', preload: 'auto' });
+  } else {
+    const src =
+      source.provider === 'youtube'
+        ? `https://www.youtube-nocookie.com/embed/${source.id}?autoplay=1&rel=0`
+        : `https://player.vimeo.com/video/${source.id}?autoplay=1&dnt=1`;
+    player = node('iframe', {
+      src,
+      title: t('Player de vídeo'),
+      allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
+      referrerpolicy: 'strict-origin-when-cross-origin',
+      sandbox: 'allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox',
+    });
+  }
+  frame.replaceChildren(player);
+  card.classList.add('is-playing');
+}
+
 /**
  * Lê o texto devolvido pela janela de código: "```linguagem:tema\ncódigo\n```".
  * Sem ":tema", vale o tema padrão (a janela do TottemCamp omite o padrão).
@@ -297,7 +408,7 @@ export function parseCodeMarkdown(markdown: string) {
 }
 
 const INLINE = /^(A|B|STRONG|I|EM|U|S|STRIKE|DEL|SUP|SUB|SPAN|FONT|CODE|BR|IMG)$/;
-const NON_EDITABLE = '.table-block, .fold, .code-card, .toc-block, .media-card, .media-row, .link-card, hr';
+const NON_EDITABLE = '.table-block, .fold, .code-card, .toc-block, .media-card, .media-row, .link-card, .video-card, hr';
 
 function isInline(child: Node) {
   return child.nodeType === Node.TEXT_NODE || (child instanceof HTMLElement && INLINE.test(child.tagName));

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { RICH_PREFIX, sanitizeDocumentHtml } from '../src/index';
-import { blockWidth, linkKind, mediaAlignment } from '../src/format/rules';
+import { blockWidth, linkKind, mediaAlignment, videoSource } from '../src/format/rules';
 import { markHit } from '../src/imageViewer';
 import { mount } from './helpers';
 
@@ -80,6 +80,65 @@ describe('extensões do formato', () => {
     expect(host.querySelector('.media-row')).toBeNull();
     expect(controller.getValue()).not.toContain('data-row');
     expect(controller.getValue()).toContain(`<figure data-card="${C}" data-width="45" data-align="right"></figure>`);
+  });
+});
+
+describe('vídeo', () => {
+  const VIDEO = 'https://youtu.be/dQw4w9WgXcQ';
+  const VALUE =
+    RICH_PREFIX +
+    [
+      `<p data-align="center" data-width="60"><a href="${VIDEO}">${VIDEO}</a></p>`,
+      '<p><a href="https://vimeo.com/76979871">https://vimeo.com/76979871</a></p>',
+      '<p>fim</p>',
+    ].join('');
+
+  it('volta igual, com largura e alinhamento no parágrafo do link', () => {
+    const { controller } = mount({ initialValue: VALUE });
+    expect(controller.getValue()).toBe(VALUE);
+    controller.setValue(controller.getValue());
+    expect(controller.getValue()).toBe(VALUE);
+  });
+
+  it('mostra a capa e o play, e só carrega o player no clique', () => {
+    const { host, controller } = mount({ initialValue: VALUE });
+    const card = host.querySelector<HTMLElement>('.video-card--youtube');
+    expect(card?.dataset['width']).toBe('60');
+    expect(card?.querySelector('.video-thumb')?.getAttribute('src')).toBe('https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
+    expect(host.querySelector('iframe')).toBeNull();
+    card?.querySelector<HTMLButtonElement>('[data-video-action="play"]')?.click();
+    const player = card?.querySelector('iframe');
+    expect(player?.getAttribute('src')).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&rel=0');
+    expect(player?.getAttribute('sandbox')).toContain('allow-scripts');
+    // O player nunca é gravado.
+    expect(controller.getValue()).toBe(VALUE);
+  });
+
+  it('o sanitizador só deixa data-width no parágrafo que é só um link de vídeo', () => {
+    const clean = sanitizeDocumentHtml(
+      [
+        `<p data-width="50"><a href="${VIDEO}">assista</a></p>`,
+        '<p data-width="50">texto</p>',
+        '<p data-width="50"><a href="https://example.com/a.pdf">https://example.com/a.pdf</a></p>',
+        `<p data-width="5"><a href="${VIDEO}">${VIDEO}</a></p>`,
+      ].join(''),
+    );
+    expect(clean).not.toContain('data-width');
+  });
+
+  it('link do YouTube sem id de vídeo vira cartão de link', () => {
+    const { host } = mount({ initialValue: `${RICH_PREFIX}<p><a href="https://youtu.be/abc">https://youtu.be/abc</a></p>` });
+    expect(host.querySelector('.video-card')).toBeNull();
+    expect(host.querySelector('.link-card--video')).not.toBeNull();
+  });
+
+  it('videoSource lê o id do YouTube e do Vimeo', () => {
+    expect(videoSource('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10')).toEqual({ provider: 'youtube', id: 'dQw4w9WgXcQ' });
+    expect(videoSource('https://youtube.com/shorts/dQw4w9WgXcQ')).toEqual({ provider: 'youtube', id: 'dQw4w9WgXcQ' });
+    expect(videoSource('https://vimeo.com/76979871')).toEqual({ provider: 'vimeo', id: '76979871' });
+    expect(videoSource('https://example.com/filme.mp4')).toEqual({ provider: 'file', href: 'https://example.com/filme.mp4' });
+    expect(videoSource('https://youtu.be/curto')).toBeNull();
+    expect(videoSource('https://example.com/manual.pdf')).toBeNull();
   });
 });
 

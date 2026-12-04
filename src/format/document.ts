@@ -17,6 +17,7 @@ import {
   mediaCard,
   mediaRow,
   normalizeMediaRows,
+  videoCard,
   wrapLooseText,
   type BlockContext,
 } from '../blocks';
@@ -43,7 +44,24 @@ import {
   parseTocConfig,
   rowHeight,
   safeDocumentHref,
+  videoSource,
 } from './rules';
+
+/**
+ * Endereço do vídeo de um `<p>` que é só o link (texto igual ao endereço), ou null.
+ * Só esse parágrafo pode ter `data-width` (extensão do formato).
+ */
+function videoParagraphHref(paragraph: HTMLElement): string | null {
+  const anchor = paragraph.firstChild;
+  if (paragraph.childNodes.length !== 1 || !(anchor instanceof HTMLAnchorElement) || anchor.children.length) return null;
+  const href = safeDocumentHref(anchor.getAttribute('href'));
+  return href && anchor.textContent === href && videoSource(href) ? href : null;
+}
+
+function videoParagraph(href: string, width: number | null, align: string | null): string {
+  const safe = escapeDocumentHtml(href);
+  return `<p${align ? ` data-align="${align}"` : ''}${width ? ` data-width="${width}"` : ''}><a href="${safe}">${safe}</a></p>`;
+}
 
 /* ------------------------------------------------------------------ */
 /* Gravação: desenho do editor → HTML do documento                    */
@@ -184,6 +202,12 @@ class DocumentWriter {
           node.dataset['align'],
       );
       return figureHtml(id, blockWidth(node.dataset['width']), align, rowId, spoilerType(node));
+    }
+    if (node.classList.contains('video-card')) {
+      const href = safeDocumentHref(node.dataset['href']);
+      if (!href) return '';
+      this.formatted = true;
+      return videoParagraph(href, blockWidth(node.dataset['width']), mediaAlignment(node.dataset['mediaAlign']));
     }
     if (node.classList.contains('link-card')) {
       const href = safeDocumentHref(node.dataset['href']);
@@ -457,6 +481,12 @@ export function sanitizeDocumentHtml(html: string, document = true): string {
         width ? ` data-width="${width}"` : ''
       }>${inner}</${tag}>`;
     }
+    // Parágrafo de vídeo: o único que guarda largura.
+    if (tag === 'p' && document) {
+      const href = videoParagraphHref(node);
+      const width = href ? blockWidth(node.dataset['width']) : null;
+      if (href && width) return `<p${alignAttribute(node)} data-width="${width}">${inner}</p>`;
+    }
     // p, h1–h4
     return `<${tag}${/^h/.test(tag) ? idAttribute(node) : ''}${alignAttribute(node)}>${inner}</${tag}>`;
   };
@@ -534,7 +564,20 @@ export function hydrateDocument(editor: HTMLElement, options: HydrateOptions = {
     figure.replaceWith(card);
   });
   normalizeMediaRows(editor);
-  // Um parágrafo que é só um link de vídeo ou arquivo (texto igual ao endereço) vira cartão.
+  // Um parágrafo que é só um link de vídeo vira o quadro do vídeo (com largura e alinhamento).
+  editor.querySelectorAll<HTMLParagraphElement>('p').forEach((paragraph) => {
+    if (paragraph.closest('td, th, li, blockquote, summary')) return;
+    const href = videoParagraphHref(paragraph);
+    const source = href ? videoSource(href) : null;
+    if (!href || !source) return;
+    paragraph.replaceWith(
+      videoCard(context, href, source, {
+        width: blockWidth(paragraph.dataset['width']),
+        align: mediaAlignment(paragraph.dataset['align']),
+      }),
+    );
+  });
+  // Um parágrafo que é só um link de arquivo (texto igual ao endereço) vira cartão.
   editor.querySelectorAll<HTMLParagraphElement>('p').forEach((paragraph) => {
     if (paragraph.closest('td, th, li, blockquote, summary') || paragraph.hasAttribute('data-align')) return;
     const anchor = paragraph.firstChild;

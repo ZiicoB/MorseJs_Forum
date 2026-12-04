@@ -23,6 +23,9 @@ if (typeof document.execCommand !== 'function') {
   Object.defineProperty(document, 'execCommand', { value: () => false, writable: true });
 }
 
+// Sem o pacote canvas, o jsdom avisa a cada getContext; o editor aceita não ter contexto.
+Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { value: () => null, writable: true });
+
 if (typeof Element.prototype.scrollIntoView !== 'function') {
   Object.defineProperty(Element.prototype, 'scrollIntoView', { value: () => {}, writable: true });
 }

@@ -1,3 +1,6 @@
+/* O CSS da biblioteca vem antes, pelo próprio Vite (veja o <link> em index.html). */
+@import url("../src/styles/editor.css");
+
 /* ===================================================================
    Página de demonstração. Os valores das variáveis --tc-* ficam só aqui:
    no TottemCamp eles vêm do tema do app.
@@ -265,10 +268,14 @@ body {
 .demo-emoji {
   inset: auto;
   display: none;
-  grid-template-columns: repeat(6, 36px);
-  gap: 4px;
+  place-items: center;
+  width: 260px;
+  min-height: 140px;
   margin: 0;
-  padding: 8px;
+  padding: 16px;
+  font-size: 13px;
+  color: var(--tc-text-muted);
+  text-align: center;
   background: var(--tc-menu-bg);
   border: 1px solid var(--tc-menu-border);
   border-radius: 12px;
@@ -277,20 +284,6 @@ body {
 
 .demo-emoji:popover-open {
   display: grid;
-}
-
-.demo-emoji button {
-  width: 36px;
-  height: 36px;
-  font-size: 20px;
-  background: transparent;
-  border: 0;
-  border-radius: 8px;
-  cursor: pointer;
-}
-
-.demo-emoji button:hover {
-  background: var(--tc-menu-item-hover);
 }
 
 /* Modos de página -------------------------------------------------------- */

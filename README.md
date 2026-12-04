@@ -235,6 +235,7 @@ servidor os descarta e a imagem volta ao tamanho cheio, à esquerda e sem spoile
 | Imagens lado a lado | `data-row` | `figure[data-card]` | o mesmo UUID (regex da imagem) em **duas ou mais** figuras **vizinhas**; um `data-row` sem vizinha igual é descartado. Se as larguras somarem mais de 100, as imagens encolhem para caber |
 | Imagem oculta | `data-spoiler="true"` e `data-spoiler-type` | `figure[data-card]` | os mesmos tipos do texto oculto (`spoiler`, `sensivel`, `18plus`) |
 | Largura da tabela | `data-width` | `table` | porcentagem de 10 a 100, arredondada a 0,1 (sem o atributo = 100) |
+| Largura do vídeo | `data-width` | `p` que é só um link de vídeo (veja abaixo) | porcentagem de 10 a 100, arredondada a 0,1 (sem o atributo = 640px no máximo). Em qualquer outro `p`, é descartado |
 
 Ordem dos atributos na figura: `data-card`, `data-width`, `data-align`, `data-row`,
 `data-spoiler`, `data-spoiler-type`. Exemplo:
@@ -244,23 +245,43 @@ Ordem dos atributos na figura: `data-card`, `data-width`, `data-align`, `data-ro
 <figure data-card="<uuid>" data-width="48" data-row="<uuid-da-linha>" data-spoiler="true" data-spoiler-type="sensivel"></figure>
 ```
 
-**Vídeo e arquivo** não usam atributo novo: são gravados como um parágrafo só com o link,
-`<p><a href="…">…</a></p>`, com o texto igual ao endereço. No editor, um parágrafo assim com
-link do YouTube, do Vimeo, de vídeo (`.mp4`, `.webm`…) ou de arquivo (`.pdf`, `.zip`, `.docx`…)
-vira um cartão com ícone, nome do site e o botão "Abrir"; nada é embutido nem baixado. No
-TottemCamp, até ele desenhar o cartão, aparece como link comum.
+**Vídeo e arquivo** são gravados como um parágrafo só com o link, `<p><a href="…">…</a></p>`,
+com o texto igual ao endereço. O vídeo pode ter também o alinhamento (`data-align`, que já faz
+parte do formato) e a largura (`data-width`, a extensão acima):
+
+```html
+<p data-align="center" data-width="60"><a href="https://youtu.be/dQw4w9WgXcQ">https://youtu.be/dQw4w9WgXcQ</a></p>
+```
+
+- **Vídeo** (YouTube, Vimeo ou arquivo `.mp4`, `.webm`…): no editor vira um quadro 16:9 com a capa
+  (só no YouTube, `i.ytimg.com`), o botão de play e "Assista no YouTube". **O player só é carregado
+  no clique**, dentro do quadro: `iframe` do `youtube-nocookie.com` ou do `player.vimeo.com`, com
+  `sandbox`, ou `<video>` para arquivo. O player nunca é gravado nem entra no histórico de
+  desfazer. A cor do play vem de `--tc-video-play` (sem ela, `--tc-danger-text`).
+- **Arquivo** (`.pdf`, `.zip`, `.docx`…): cartão com ícone, nome do arquivo, site e "Abrir arquivo";
+  nada é baixado.
+- **No TottemCamp:** até ele desenhar o quadro e liberar o `iframe` desses dois endereços (no
+  `sanitize` da exibição e no `frame-src` da CSP), o vídeo aparece como link comum. Isso muda a
+  regra "`iframe` proibido" do `prompt-morsejs-forum.md`: o `iframe` não é gravado, mas aparece no
+  clique.
 
 ### Edição de mídia e tabela
 
 - **Imagem:** alças nas laterais mudam a largura (clique duplo volta a 100%); o botão de
   alinhamento alterna esquerda, centro e direita; o botão de spoiler esconde a imagem sob
   partículas animadas. Arrastar uma imagem pela alça até o lado de outra põe as duas na mesma
-  linha; arrastar para cima ou para baixo da linha tira a imagem dela.
+  linha; arrastar para cima ou para baixo da linha tira a imagem dela. "Mover para cima" ou
+  "para baixo" junta a imagem à imagem (ou linha) vizinha quando as duas cabem lado a lado do
+  tamanho que estão; se não cabem, troca a imagem de lugar com a vizinha.
+- **Vídeo:** a mesma barra da imagem (arrastar, mover para cima e para baixo, alinhar e remover) e as mesmas alças de largura; o play abre o player no quadro. O vídeo não entra em linha de imagens: mover só troca de lugar com o bloco vizinho.
+- **Separador:** botão na barra, ao lado do bloco retrátil (também no menu "/").
 - **Marcação:** a borracha apaga só a marcação em que você clica, e cada apagada pode ser desfeita.
 - **Tabela:** a alça no canto inferior direito muda a largura e a altura da tabela inteira (as
   linhas crescem na mesma proporção); clique duplo volta ao tamanho padrão.
-- **Spoiler:** texto e imagem ficam sob partículas animadas e aparecem ao passar o
-  mouse ou ao pôr o cursor dentro. Com "reduzir movimento" ligado no sistema, as partículas param.
+- **Spoiler:** como no Telegram, o texto some e a imagem fica bem borrada, cobertos de pontinhos
+  que se mexem e piscam cada um no seu ritmo (um `canvas` fora da área editável, que não entra
+  no texto gravado). Aparecem ao passar o mouse ou ao pôr o cursor dentro. Com "reduzir
+  movimento" ligado no sistema, os pontos ficam parados.
 
 ---
 
@@ -274,12 +295,12 @@ Estes recursos saíram da biblioteca e ficam só em `demo/`:
 - **rascunho salvo no `localStorage`** (título, texto e modo da página);
 - **logotipo e cabeçalho da página**;
 - **dicas de botão** (`data-tooltip`): na biblioteca são só o atributo; a demonstração as desenha por CSS e o TottemCamp usa o seu `SharedTooltip`;
-- **seletor de emoji** simples (o app tem o seu, por `onRequestEmoji`);
+- **painel de emoji vazio**: o botão abre um painel sem emojis, só com o aviso de onde eles vão aparecer. Os emojis são os do TottemCamp, que entram pelo seletor dele (`onRequestEmoji`);
 - **análise de mídia simulada**: `onPrepareMedia` confere se o link abre como imagem, devolve um id novo e guarda no `localStorage` o link de cada id; `mediaUrl` mostra a imagem original desse link (sem link guardado, uma imagem local de exemplo). A biblioteca continua sem carregar a imagem de origem: quem decide o endereço é o `mediaUrl` do app.
 
 Também saíram, sem substituto na biblioteca: a ponte de ortografia nativa (agora só `spellcheck` e `lang`), a busca de
-mídia por `fetch`/`HEAD` (agora é o app que analisa, por `onPrepareMedia`), os vídeos embutidos e
-as imagens em base64.
+mídia por `fetch`/`HEAD` (agora é o app que analisa, por `onPrepareMedia`) e as imagens em base64.
+Os vídeos voltaram de outro jeito: capa primeiro, player só no clique.
 
 ---
 

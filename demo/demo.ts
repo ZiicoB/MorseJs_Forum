@@ -1,5 +1,3 @@
-import '../src/styles/editor.css';
-import './demo.css';
 import { createForumDocumentEditor, documentHtml } from '../src/index';
 import { documentHeadings, parseTocConfig, tocEntries } from '../src/format/rules';
 
@@ -143,38 +141,17 @@ function annotatedImage(blob: Blob): Promise<string> {
   return new Promise((resolve) => window.setTimeout(() => resolve(id), 500));
 }
 
-/* Emoji (o app tem o seu seletor; aqui um menu simples) ----------------------- */
-const EMOJI = ['😀', '😂', '😍', '🤔', '👍', '👏', '🎉', '🔥', '❤️', '✅', '⚠️', '🚀'];
+/* Emoji ------------------------------------------------------------------- */
+// Os emojis vêm do TottemCamp (o seletor dele, por onRequestEmoji). Aqui o painel abre
+// vazio: só mostra onde eles vão aparecer.
 const emojiMenu = document.createElement('div');
 emojiMenu.className = 'demo-emoji';
 emojiMenu.setAttribute('popover', 'auto');
-emojiMenu.setAttribute('role', 'menu');
+emojiMenu.setAttribute('role', 'dialog');
 emojiMenu.setAttribute('aria-label', 'Emojis');
-for (const emoji of EMOJI) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.setAttribute('role', 'menuitem');
-  button.textContent = emoji;
-  emojiMenu.append(button);
-}
+emojiMenu.textContent = 'Os emojis do TottemCamp vão aparecer aqui.';
 document.body.append(emojiMenu);
-
-
 emojiMenu.addEventListener('mousedown', (event) => event.preventDefault());
-emojiMenu.addEventListener('click', (event) => {
-  const button = (event.target as Element).closest('button');
-  if (!button?.textContent) return;
-  emojiMenu.hidePopover();
-  controller.focus();
-  const range = controller.saved();
-  if (range) {
-    const selection = document.getSelection();
-    selection?.removeAllRanges();
-    selection?.addRange(range);
-  }
-  document.execCommand('insertText', false, button.textContent);
-  controller.changedExternally();
-});
 
 function openEmoji(button: HTMLButtonElement) {
   emojiMenu.showPopover();

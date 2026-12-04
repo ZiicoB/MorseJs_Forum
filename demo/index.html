@@ -7,6 +7,9 @@
     <link rel="icon" type="image/png" sizes="256x256" href="/morsejs.png" />
     <link rel="apple-touch-icon" href="/morsejs.png" />
     <title>Editor MorseJs — demonstração</title>
+    <!-- No <head>, e não importado pelo demo.ts: assim o estilo chega antes de a página
+         aparecer, também no "npm run dev" (lá o CSS importado pelo JS chega atrasado). -->
+    <link rel="stylesheet" href="./demo.css" />
     <script>
       // Aplica o tema salvo antes de desenhar a página (evita piscar).
       if (localStorage.getItem('morsejs-forum:tema') === 'claro') document.documentElement.classList.add('light');

@@ -4,12 +4,14 @@ import {
   mediaCard,
   mediaRow,
   normalizeMediaRows,
+  playVideo,
   setMediaAlign,
   setMediaSpoiler,
   setMediaWidth,
+  videoCard,
 } from './blocks';
 import { closeDialog, elementOf, node, removeBlock, showDialog, type EditorCore } from './core';
-import { linkKind, mediaAlignment, type MediaAlignment } from './format/rules';
+import { linkKind, mediaAlignment, videoSource, type MediaAlignment } from './format/rules';
 
 export interface MediaOptions {
   maxMedia: number;
@@ -23,6 +25,8 @@ const BLOCK_PARENTS = '.forum-doc__body, .fold-body';
 const ALIGN_ORDER: (MediaAlignment | null)[] = [null, 'center', 'right'];
 /** Menor largura de uma imagem, em % do espaço disponível. */
 const MIN_WIDTH = 10;
+/** Espaço entre as imagens de uma linha (o mesmo `gap` do CSS de .media-row). */
+const ROW_GAP = 8;
 
 /** Lê um endereço digitado; aceita sem "https://". Devolve a mensagem de erro ou a URL. */
 export function readUrl(raw: string): URL | 'invalid' | 'protocol' {
@@ -118,7 +122,8 @@ export function setupMedia(core: EditorCore, options: MediaOptions) {
       if (kind) {
         closeDialog(dialog);
         core.setSaved(insertAt);
-        core.insert(linkCard(core.blocks, url.href, kind));
+        const source = kind === 'video' ? videoSource(url.href) : null;
+        core.insert(source ? videoCard(core.blocks, url.href, source) : linkCard(core.blocks, url.href, kind));
         return;
       }
       if (editor.querySelectorAll('.media-card').length >= options.maxMedia) {
@@ -169,6 +174,50 @@ export function setupMedia(core: EditorCore, options: MediaOptions) {
     for (const container of containers) if (container?.isConnected) ensureEditableEdges(container);
   }
 
+  /** Largura útil do contêiner de blocos, em px (0 sem layout, como nos testes). */
+  function lineWidth(container: Element): number {
+    const style = getComputedStyle(container);
+    return (
+      container.clientWidth -
+      (Number.parseFloat(style.paddingLeft) || 0) -
+      (Number.parseFloat(style.paddingRight) || 0)
+    );
+  }
+  const rowCards = (block: Element) =>
+    block.matches('.media-row') ? Array.from(block.querySelectorAll<HTMLElement>(':scope > .media-card')) : [block as HTMLElement];
+
+  /** A imagem cabe ao lado da imagem (ou da linha) `block`, do tamanho que estão agora? */
+  function fits(card: HTMLElement, block: Element): boolean {
+    // Vídeo não entra em linha de imagens (a linha é só de figuras).
+    if (card.matches('.video-card') || !block.matches('.media-card, .media-row') || block.closest('td, th')) return false;
+    const space = lineWidth(block.parentElement ?? editor);
+    if (!space) return false;
+    const cards = rowCards(block);
+    const total = [...cards, card].reduce((sum, each) => sum + each.getBoundingClientRect().width, 0);
+    return total + ROW_GAP * cards.length <= space + 1;
+  }
+
+  /**
+   * Põe `card` ao lado de `target` (na linha dele ou numa linha nova). As imagens sem largura
+   * gravada ficam com a largura que têm agora, para a linha não esticá-las.
+   */
+  function joinRow(target: HTMLElement, card: HTMLElement, after: boolean) {
+    const space = lineWidth(blockOf(target).parentElement ?? editor);
+    const sizes = [...rowCards(blockOf(target)), card].map((each) => [each, each.getBoundingClientRect().width] as const);
+    let row = rowOf(target);
+    if (!row) {
+      row = mediaRow();
+      target.before(row);
+      row.append(target);
+      if (target.dataset['mediaAlign']) row.dataset['mediaAlign'] = target.dataset['mediaAlign'];
+    }
+    if (after) target.after(card);
+    else target.before(card);
+    setMediaAlign(card, mediaAlignment(row.querySelector<HTMLElement>(':scope > .media-card')?.dataset['mediaAlign']));
+    if (space)
+      for (const [each, pixels] of sizes) if (!each.dataset['width']) setMediaWidth(each, (pixels / space) * 100);
+  }
+
   function move(card: HTMLElement, direction: 'up' | 'down') {
     const block = blockOf(card);
     const container = block.parentElement;
@@ -181,7 +230,12 @@ export function setupMedia(core: EditorCore, options: MediaOptions) {
       const sibling = direction === 'up' ? card.previousElementSibling : card.nextElementSibling;
       if (!sibling) return;
       core.beforeChange();
-      if (direction === 'up') sibling.before(card);
+      if (fits(card, sibling)) {
+        // Imagem (ou linha de imagens) logo acima ou abaixo, com espaço: as duas dividem a linha.
+        const cards = rowCards(sibling);
+        const target = direction === 'up' ? cards.at(-1) : cards[0];
+        if (target) joinRow(target, card, direction === 'up');
+      } else if (direction === 'up') sibling.before(card);
       else sibling.after(card);
     }
     tidy(container);
@@ -208,7 +262,9 @@ export function setupMedia(core: EditorCore, options: MediaOptions) {
     cards.forEach((each) => setMediaAlign(each, next));
     tidy();
     core.commit();
-    const labels = { left: t('Imagem à esquerda.'), center: t('Imagem centralizada.'), right: t('Imagem à direita.') };
+    const labels = card.matches('.video-card')
+      ? { left: t('Vídeo à esquerda.'), center: t('Vídeo centralizado.'), right: t('Vídeo à direita.') }
+      : { left: t('Imagem à esquerda.'), center: t('Imagem centralizada.'), right: t('Imagem à direita.') };
     core.announce(labels[next ?? 'left']);
   }
 
@@ -223,6 +279,21 @@ export function setupMedia(core: EditorCore, options: MediaOptions) {
     'click',
     (event) => {
       const target = elementOf(event.target as Node);
+      const video = target?.closest<HTMLElement>('.video-card');
+      const videoAction = target?.closest<HTMLElement>('[data-video-action]')?.dataset['videoAction'];
+      if (video && videoAction) {
+        event.preventDefault();
+        if (videoAction === 'play') playVideo(core.blocks, video);
+        else if (videoAction === 'up' || videoAction === 'down') move(video, videoAction);
+        else if (videoAction === 'align') cycleAlign(video);
+        else if (videoAction === 'delete') {
+          core.beforeChange();
+          removeBlock(editor, video, ensureEditableEdges);
+          core.remember();
+          core.commit();
+        }
+        return;
+      }
       const link = target?.closest<HTMLElement>('.link-card');
       if (link && target?.closest('[data-link-action="delete"]')) {
         core.beforeChange();
@@ -250,8 +321,9 @@ export function setupMedia(core: EditorCore, options: MediaOptions) {
     'dblclick',
     (event) => {
       const target = elementOf(event.target as Node);
-      const card = target?.closest<HTMLElement>('.media-card');
+      const card = target?.closest<HTMLElement>('.media-card, .video-card');
       if (!card || target?.closest('.media-tools')) return;
+      if (card.matches('.video-card') && !target?.closest('[data-media-resize]')) return;
       event.preventDefault();
       // Clique duplo numa alça volta a imagem ao tamanho natural.
       if (target?.closest('[data-media-resize]')) {
@@ -267,7 +339,7 @@ export function setupMedia(core: EditorCore, options: MediaOptions) {
   editor.addEventListener(
     'keydown',
     (event) => {
-      const block = elementOf(event.target as Node)?.closest<HTMLElement>('.media-card, .link-card');
+      const block = elementOf(event.target as Node)?.closest<HTMLElement>('.media-card, .link-card, .video-card');
       if (!block || event.target !== block) return;
       if (event.key === 'Delete' || event.key === 'Backspace') {
         event.preventDefault();
@@ -278,7 +350,7 @@ export function setupMedia(core: EditorCore, options: MediaOptions) {
           core.remember();
           core.commit();
         }
-      } else if (block.matches('.media-card') && event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+      } else if (block.matches('.media-card, .video-card') && event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
         event.preventDefault();
         move(block, event.key === 'ArrowUp' ? 'up' : 'down');
       } else if (block.matches('.media-card') && event.key === 'Enter') {
@@ -329,7 +401,10 @@ export function setupMedia(core: EditorCore, options: MediaOptions) {
   function cardAt(x: number, y: number, card: HTMLElement): HTMLElement | null {
     const hit = document
       .elementsFromPoint(x, y)
-      .find((element) => editor.contains(element) && !card.contains(element) && element.closest('.media-card'));
+      .find(
+        (element) =>
+          !card.matches('.video-card') && editor.contains(element) && !card.contains(element) && element.closest('.media-card'),
+      );
     const other = hit?.closest<HTMLElement>('.media-card') ?? null;
     return other && other !== card && !other.closest('td, th') ? other : null;
   }
@@ -343,7 +418,7 @@ export function setupMedia(core: EditorCore, options: MediaOptions) {
       if (event.button !== 0) return;
       const target = elementOf(event.target as Node);
       const handle = target?.closest<HTMLElement>('[data-media-resize]');
-      const resized = handle?.closest<HTMLElement>('.media-card');
+      const resized = handle?.closest<HTMLElement>('.media-card, .video-card');
       if (handle && resized) {
         event.preventDefault();
         event.stopPropagation();
@@ -365,7 +440,7 @@ export function setupMedia(core: EditorCore, options: MediaOptions) {
         return;
       }
       const grip = target?.closest<HTMLElement>('.media-grip');
-      const card = grip?.closest<HTMLElement>('.media-card');
+      const card = grip?.closest<HTMLElement>('.media-card, .video-card');
       if (!grip || !card) return;
       event.preventDefault();
       event.stopPropagation();
@@ -482,16 +557,7 @@ export function setupMedia(core: EditorCore, options: MediaOptions) {
     const from = blockOf(state.card).parentElement;
     if (state.side && target instanceof HTMLElement) {
       // Lado a lado: entra na linha da outra imagem (ou cria uma linha com as duas).
-      let row = rowOf(target);
-      if (!row) {
-        row = mediaRow();
-        target.before(row);
-        row.append(target);
-        if (target.dataset['mediaAlign']) row.dataset['mediaAlign'] = target.dataset['mediaAlign'];
-      }
-      if (state.after) target.after(state.card);
-      else target.before(state.card);
-      setMediaAlign(state.card, mediaAlignment(row.querySelector<HTMLElement>(':scope > .media-card')?.dataset['mediaAlign']));
+      joinRow(target, state.card, state.after);
     } else {
       const block = rowOf(target) ?? target;
       if (state.after) block.after(state.card);

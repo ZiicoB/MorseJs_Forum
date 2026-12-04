@@ -5,6 +5,7 @@ import {
   parseCodeMarkdown,
   setCodeCopyState,
   setFoldOpen,
+  videoCard,
   type BlockContext,
 } from './blocks';
 import { setupCodeDialog } from './codeDialog';
@@ -28,7 +29,7 @@ import {
   type EditorCore,
 } from './core';
 import { defaultMediaUrl, documentHtml, hydrateDocument, serializeDocument } from './format/document';
-import { DEFAULT_CODE_THEME, SAFE_COLOR } from './format/rules';
+import { DEFAULT_CODE_THEME, SAFE_COLOR, blockWidth, mediaAlignment, videoSource } from './format/rules';
 import { defaultTranslate, type Translate } from './i18n';
 import { iconMarkup, setIcon, type ForumIconName } from './icons';
 import { setupImageViewer } from './imageViewer';
@@ -36,6 +37,7 @@ import { linkify, toggleSpoiler } from './inlineTools';
 import { readUrl, setupMedia } from './media';
 import { DEFAULT_TEXT_COLORS, PICKER_FALLBACK_COLOR, RESET_MARKER_COLOR, RESET_MARKER_RGB, hexToRgbString, type TextColor } from './palette';
 import { setupSlashMenu } from './slashMenu';
+import { setupSpoilerDust } from './spoiler';
 import { setupTables } from './tables';
 import { setupTasks } from './tasks';
 import { setupToc } from './toc';
@@ -230,6 +232,18 @@ export function createForumDocumentEditor(host: HTMLElement, options: ForumEdito
   const cleanHTML = () => {
     const clone = editor.cloneNode(true) as HTMLElement;
     for (const name of TRANSIENT_CLASSES) clone.querySelectorAll(`.${name}`).forEach((element) => element.classList.remove(name));
+    // Vídeo tocando volta à capa: desfazer não pode reabrir o player sozinho.
+    clone.querySelectorAll<HTMLElement>('.video-card.is-playing').forEach((card) => {
+      const href = card.dataset['href'];
+      const source = href ? videoSource(href) : null;
+      if (href && source)
+        card.replaceWith(
+          videoCard(blocks, href, source, {
+            width: blockWidth(card.dataset['width']),
+            align: mediaAlignment(card.dataset['mediaAlign']),
+          }),
+        );
+    });
     return clone.innerHTML;
   };
 
@@ -741,6 +755,7 @@ export function createForumDocumentEditor(host: HTMLElement, options: ForumEdito
   );
   const tableButton = button(t('Tabela'), 'table');
   const foldButton = button(t('Bloco retrátil'), 'fold');
+  const separatorButton = button(t('Separador'), 'separator');
   const linkButton = button(t('Inserir link'), 'link');
   const mediaButton = options.onPrepareMedia ? button(t('Adicionar mídia'), 'image') : null;
   const spoilerButton = button(t('Conteúdo oculto'), 'spoiler');
@@ -760,6 +775,7 @@ export function createForumDocumentEditor(host: HTMLElement, options: ForumEdito
     align.wrapper,
     tableButton,
     foldButton,
+    separatorButton,
     separator(),
     linkButton,
     ...(mediaButton ? [mediaButton] : []),
@@ -884,6 +900,7 @@ export function createForumDocumentEditor(host: HTMLElement, options: ForumEdito
   const tasks = setupTasks(core);
   const toc = setupToc(core);
   const viewer = setupImageViewer(core, { onAnnotatedImage: options.onAnnotatedImage });
+  setupSpoilerDust(core);
   const media = setupMedia(core, { maxMedia, onPrepareMedia: options.onPrepareMedia, view: (card) => viewer.open(card) });
   openMedia = media.open;
   const slash = setupSlashMenu(core, {
@@ -1064,6 +1081,14 @@ export function createForumDocumentEditor(host: HTMLElement, options: ForumEdito
       body.append(emptyParagraph());
       insert(fold);
       caret(title);
+    },
+    on,
+  );
+  separatorButton.addEventListener(
+    'click',
+    () => {
+      closeMenus();
+      insert(node('hr'));
     },
     on,
   );

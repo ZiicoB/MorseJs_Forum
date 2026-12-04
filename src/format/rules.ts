@@ -80,6 +80,34 @@ export function linkKind(href: string): LinkKind | null {
   return null;
 }
 
+/** De onde vem um vídeo e o id dele no serviço (para a capa e o player). */
+export type VideoSource =
+  | { provider: 'youtube'; id: string }
+  | { provider: 'vimeo'; id: string }
+  | { provider: 'file'; href: string };
+const YOUTUBE_ID = /^[\w-]{11}$/;
+
+/** Vídeo que o editor sabe mostrar com capa e player, ou null (aí vira cartão de link). */
+export function videoSource(href: string): VideoSource | null {
+  if (linkKind(href) !== 'video') return null;
+  const url = new URL(href);
+  const host = url.hostname.replace(/^www\.|^m\./, '');
+  if (host === 'youtu.be' || host === 'youtube.com') {
+    const id =
+      host === 'youtu.be'
+        ? url.pathname.split('/')[1]
+        : url.pathname === '/watch'
+          ? url.searchParams.get('v')
+          : url.pathname.split('/')[2];
+    return id && YOUTUBE_ID.test(id) ? { provider: 'youtube', id } : null;
+  }
+  if (host === 'vimeo.com') {
+    const id = /^\/(\d{1,12})(?:\/|$)/.exec(url.pathname)?.[1];
+    return id ? { provider: 'vimeo', id } : null;
+  }
+  return { provider: 'file', href: url.href };
+}
+
 export function escapeDocumentHtml(value: string): string {
   return value
     .replaceAll('&', '&amp;')
