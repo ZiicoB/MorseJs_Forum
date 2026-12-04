@@ -1,75 +1,260 @@
-# MorseJs_Forum (TottemCamp Fórum)
+# MorseJs_Forum — editor de documentos do fórum TottemCamp
 
-Editor de texto rico e publicação voltado para a plataforma **TottemCamp / Fórum**. O projeto combina formatação avançada de texto, realce de sintaxe de código com Shiki, manipulação e anotação visual de imagens, blocos de tabelas interativas, comandos rápidos por barra (/) e suporte a múltiplos modos de layout e exportação em HTML.
+Biblioteca em TypeScript com o editor das publicações do fórum do **TottemCamp**, mais uma
+página de demonstração que funciona sozinha.
 
----
-
-## Como Executar
-
-### Pré-requisitos
-- **Node.js 20+** instalado no computador.
-
-### Executando localmente
-1. Abra um terminal na pasta raiz do projeto.
-2. Inicie o servidor embutido: ```npm start```
-  
-3. Acesse no navegador: [http://localhost:3000](http://localhost:3000)
-
-> O servidor é local, e não é necessária nenhuma instalação para rodar a aplicação web.
+- Sem dependências em tempo de execução. React é opcional, só para o componente em `./react`.
+- Várias instâncias funcionam na mesma página: não há IDs fixos nem variáveis em `window`.
+- Grava sempre no formato do TottemCamp: texto simples ou `::tottem-rich::` seguido de HTML de uma lista fechada (veja [Formato gravado](#formato-gravado)).
 
 ---
 
-## Funcionalidades Principais
+## Instalação
 
-### 1. Formatação de Conteúdo e Barra de Ferramentas
-- **Títulos e Estrutura:** Cabeçalhos (H1 a H4), listas não ordenadas, listas numeradas e listas de tarefas interativas (*To-do list*).
-- **Estilos de Texto:** Negrito (Ctrl+B), Itálico (Ctrl+I), Sublinhado (Ctrl+U), Tachado, Sobrescrito e Subscrito.
-- **Seletor de Cores:** Paleta rápida de cores e painel avançado com saturação, luminosidade, matiz e seletor hexadecimal.
-- **Citações e Blocos Retráteis:** Bloco de citação formatado e blocos retráteis expansíveis/recolhíveis com título e corpo.
-- **Contador em Tempo Real:** Rodapé com contagem dinâmica e precisa de palavras e caracteres (suportando grafemas complexos e emojis via Intl.Segmenter).
+O pacote é privado (`@tottem/forum-editor`). Para instalar no app a partir de uma cópia local
+do repositório:
 
-### 2. Comandos Rápidos (/)
-Digite / em uma linha vazia ou durante a edição para abrir o menu rápido de inserção:
-- **Style:** Heading 1–3, Bullet List, Numbered List, To-do list, Blockquote, Code Block.
-- **Insert:** Tabela, Linha divisória/separador e Sumário dinâmico (*Table of Contents*).
-- **Upload:** Envio direto de imagens locais (PNG, JPEG, WebP, GIF até 2 MB).
+```bash
+npm install ../MorseJs_Forum
+```
 
-### 3. Blocos de Código (Syntax Highlighting)
-- Integração completa com o **Shiki**, fornecendo realce de sintaxe fiel ao VS Code.
-- Suporte a dezenas de linguagens de programação e temas visuais (como *One Dark Pro* e *Vitesse Dark*).
-- Ação integrada para copiar o código com um clique.
+Ou direto do repositório git:
 
-### 4. Mídias e Imagens
-- **Redimensionamento:** Alças laterais interativas para ajuste fluido de largura.
-- **Organização e Linhas:** Imagens reduzidas podem compartilhar a mesma linha lado a lado (.media-row) com alinhamento à esquerda, centro ou direita.
-- **Anotações e Marcações em Imagens:** Dê dois cliques em qualquer imagem para abrir o visualizador ampliado com ferramentas de:
-  - Desenho livre (caneta) com espessura ajustável.
-  - Formas geométricas (retângulo, elipse, linha, seta).
-  - Inserção de caixas de texto com cores customizáveis.
-  - Borracha por contato e histórico próprio de Desfazer/Refazer.
-- **Vídeos incorporados:** Suporte a vídeos do YouTube, Vimeo e MP4 preservando proporção natural 16:9 sem distorções.
+```bash
+npm install git+<endereço-do-repositório>#<branch>
+```
 
-### 5. Tabelas Interativas
-- Inserção de tabelas com controle de linhas e colunas.
-- Alças superiores e laterais para redimensionar, mover e reordenar dados.
-- Menus contextuais para inserção, duplicação, limpeza, exclusão e alinhamento de células.
+O pacote publica só a pasta `dist/`. Se a instalação vier do código-fonte, rode `npm run build` antes.
 
-### 6. Sumário Automático (*Table of Contents*)
-- Geração automática de sumário a partir dos cabeçalhos do documento.
-- Configuração de níveis visíveis (H1 a H4), numeração e hierarquia.
-- Links navegáveis diretamente para as seções correspondentes no artigo.
-<img width="500" height="448" alt="image" src="https://github.com/user-attachments/assets/4f165d0d-50ce-4da3-ae2c-e1375697c887" />
+### Desenvolvimento
 
-<img width="500" height="448" alt="image" src="https://github.com/user-attachments/assets/05bec3fc-3baa-4176-9353-2c639e9604ff" />
+Requer Node.js 20 ou mais novo.
+
+| Comando | O que faz |
+|---|---|
+| `npm install` | instala as ferramentas de desenvolvimento |
+| `npm run dev` | abre a demonstração em <http://localhost:5173> |
+| `npm run build` | gera `dist/` (ESM, tipos `.d.ts` e `styles.css`) |
+| `npm run build:demo` | gera a demonstração estática em `demo-dist/` |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run lint` / `npm run lint:css` | ESLint (`strict`) e Stylelint (proíbe cores fixas) |
+| `npm test` | testes com Vitest + jsdom |
+| `npm run messages` | regenera `src/messages.ts` depois de mudar algum texto da interface |
+| `npm run check` | tudo acima em sequência |
 
 ---
 
-## Estrutura do Projeto
+## Uso da biblioteca
+
+```ts
+import { createForumDocumentEditor } from '@tottem/forum-editor';
+import '@tottem/forum-editor/styles.css';
+
+const editor = createForumDocumentEditor(document.querySelector('#corpo')!, {
+  id: 'corpo-da-publicacao',          // id da área editável (para <label for>)
+  ariaLabel: 'Conteúdo da publicação',
+  placeholder: 'Escreva sua publicação…',
+  initialValue: rascunho,            // texto simples ou ::tottem-rich::…
+  onChange(serialized, { words, characters }) {
+    salvar(serialized);
+  },
+  // Opcionais
+  lang: 'pt-BR',
+  maxMedia: 10,
+  translate: (text, params) => i18n.t(text, params),
+  onPrepareMedia: async (url, signal) => (await analisarImagem(url, signal)).id,
+  mediaUrl: (id) => `/api/v1/link-cards/${id}/media`,
+  onRequestEmoji: (button) => abrirSeletorDeEmoji(button),
+  onRequestCode: (seed, existing) => abrirJanelaDeCodigo(seed, existing),
+  onAnnotatedImage: async (blob) => (await enviarImagemMarcada(blob)).id,
+});
+
+editor.getValue();      // texto gravável
+editor.setValue(texto); // limpa pela lista de permissões e hidrata
+editor.destroy();       // remove o editor, ouvintes, popovers, diálogos e observadores
+```
+
+### Opções
+
+| Opção | Obrigatória | Descrição |
+|---|---|---|
+| `id`, `ariaLabel`, `placeholder` | sim | id, rótulo acessível e texto de espera da área editável |
+| `onChange(serialized, stats)` | sim | chamada a cada mudança com o texto gravável e `{ words, characters }` |
+| `lang` | não | idioma da ortografia do navegador (`lang` e `spellcheck`). Padrão: `pt-BR` |
+| `initialValue` | não | texto inicial no formato gravado |
+| `maxMedia` | não | limite de imagens. Padrão: 10 |
+| `textColors` | não | amostras de cor do texto. Padrão: `DEFAULT_TEXT_COLORS` (8 cores) |
+| `translate` | não | tradução; recebe o texto em português e os parâmetros `{nome}` |
+| `onRequestCode` | não | abre a janela de código do app, que responde com `insertCode(markdown)` ou `cancelCode()`. Sem ela, o editor usa uma janela simples embutida (sem realce) |
+| `onRequestEmoji` | não | abre o seletor de emoji do app, que insere o emoji e chama `changedExternally()`. Sem ela, o botão não aparece |
+| `onPrepareMedia` | não | recebe o link de uma imagem e devolve o UUID da cópia aprovada pela moderação, ou lança `Error` com a mensagem para o usuário. Sem ela, "Adicionar mídia" não aparece |
+| `mediaUrl` | não | endereço da cópia aprovada. Padrão: `/api/v1/link-cards/${id}/media` |
+| `onAnnotatedImage` | não | recebe a imagem marcada (`Blob`) e devolve o UUID da nova cópia aprovada. Sem ela, a marcação fica desligada |
+
+### Controle
+
+`createForumDocumentEditor` devolve `{ editor, emojiButton, getValue, setValue, getStats, focus,
+insertCode, cancelCode, insertLink, changedExternally, saved, destroy }`.
+
+### Funções do formato
+
+Também exportadas para o app exibir e validar o texto fora do editor:
+
+| Exportação | Uso |
+|---|---|
+| `serializeDocument(root)` | desenho do editor → texto gravado |
+| `sanitizeDocumentHtml(html)` | limpa um HTML pela lista de permissões |
+| `documentHtml(serialized)` | texto gravado → HTML permitido (texto simples vira um `<p>` por linha) |
+| `hydrateDocument(editor, { translate, mediaUrl })` | põe os controles do editor no HTML limpo |
+| `RICH_PREFIX` | `'::tottem-rich::'` |
+| `MESSAGES` | todas as frases da interface (`readonly string[]`), para o catálogo de tradução |
+| `DEFAULT_TEXT_COLORS`, `defaultTranslate` | valores padrão |
+
+### Componente React
+
+```tsx
+import { useRef } from 'react';
+import { ForumDocumentEditor } from '@tottem/forum-editor/react';
+import type { ForumEditorController } from '@tottem/forum-editor';
+import '@tottem/forum-editor/styles.css';
+
+function Corpo({ rascunho, onSalvar }: Props) {
+  const ref = useRef<ForumEditorController>(null);
+  return (
+    <ForumDocumentEditor
+      ref={ref}
+      className="corpo-da-publicacao"
+      id="corpo"
+      ariaLabel="Conteúdo da publicação"
+      placeholder="Escreva sua publicação…"
+      initialValue={rascunho}
+      onChange={(value) => onSalvar(value)}
+    />
+  );
+}
+```
+
+O componente recebe as mesmas opções por props. Ele cria o editor uma única vez e chama
+`destroy()` ao desmontar. As funções mais recentes (`onChange`, `onPrepareMedia`…) são lidas
+por `useRef`, então trocar uma função não recria o editor. Mudar `initialValue` depois de montar
+não troca o texto; para isso use `ref.current.setValue(...)`.
+
+### Visual
+
+Todo o CSS fica sob `.forum-doc` e usa só as variáveis `--tc-*` do TottemCamp (`--tc-text`,
+`--tc-border`, `--tc-accent`, `--tc-menu-bg`, `--tc-shadow-md`…). Os valores dessas variáveis
+**não** vêm na biblioteca: o app (ou a demonstração, em `demo/demo.css`) os define.
+
+A altura da área de texto é ajustável por `--forum-doc-min-height` (padrão 220px) e
+`--forum-doc-max-height` (padrão 560px), com rolagem interna.
+
+---
+
+## Formato gravado
+
+`getValue()` devolve:
+
+- **Texto simples:** linhas separadas por `\n`, quando não há nenhuma formatação.
+- **Documento formatado:** `::tottem-rich::` seguido de HTML com **apenas** os elementos e atributos abaixo.
+
+Os controles do editor nunca são gravados. Não há atributo `style`, classes, nem nenhum atributo
+fora desta lista. Linhas vazias no começo e no fim são removidas. `setValue(x)` seguido de
+`getValue()` devolve exatamente `x` para qualquer texto válido.
+
+### Blocos
+
+| Bloco | HTML gravado |
+|---|---|
+| Parágrafo | `<p>…</p>`; linha vazia: `<p><br></p>` |
+| Títulos | `<h1>`…`<h4>` com `id="section-<uuid>"`. H5/H6 viram `<h4>` |
+| Citação | `<blockquote>` com blocos dentro (`<p>`, listas, títulos) |
+| Listas | `<ul>`, `<ol>`, `<li>`; subníveis como `<ul>`/`<ol>` dentro do `<li>` |
+| Lista de tarefas | `<ul data-task><li data-checked="true">feito</li><li>pendente</li></ul>` |
+| Separador | `<hr>` |
+| Código | `<pre data-language="ts" data-theme="vitesse-dark"><code>texto escapado</code></pre>` |
+| Tabela | `<table><tbody><tr><th>…</th><td>…</td></tr></tbody></table>` |
+| Bloco retrátil | `<details data-fold open><summary>título</summary><div>blocos</div></details>` (sem `open` quando recolhido) |
+| Sumário | `<nav data-toc="{json}"></nav>` |
+| Imagem | `<figure data-card="<uuid>"></figure>` |
+
+- **Células da tabela:** contêm blocos (normalmente `<p>`).
+- **Código:** `language` e `theme` seguem `/^[a-z0-9_+-]{1,64}$/i`.
+- **Sumário:** JSON escapado com `&quot;`, no formato `{"title":"","levels":[1,2,3,4],"excluded":[],"hierarchy":true,"numbered":false}`. `title` com até 120 caracteres; `levels` só de 1 a 4; `excluded` com até 200 ids de títulos.
+- **Imagem:** o `uuid` segue `/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/`.
+
+### Dentro das linhas
+
+| Recurso | HTML gravado |
+|---|---|
+| Estilos | `<strong>`, `<em>`, `<u>`, `<s>`, `<sup>`, `<sub>`, `<code>`, `<br>` |
+| Link | `<a href="…">`, só `http:`/`https:`, sem usuário e senha |
+| Cor do texto | `<span data-color="#rrggbb">` (hex de 6 dígitos, minúsculo); a cor padrão não é gravada |
+| Conteúdo oculto | `<span data-spoiler="true" data-spoiler-type="spoiler\|sensivel\|18plus">` |
+| Emoji do app | `<img data-emoji="…">` é gravado como o texto de `data-emoji` |
+
+### Medida e posição
+
+| Atributo | Onde | Valores |
+|---|---|---|
+| `data-align` | `p`, `h1`–`h4`, `li`, `td`, `th` | `center`, `right`, `justify` (`left` não é gravado) |
+| `data-color` | `td`, `th` | `#rrggbb` |
+| `data-width` | `td`, `th`, **só na primeira linha** | porcentagem de 3 a 100, arredondada a 0,1; as larguras somam 100 |
+| `data-height` | `tr` | px de 24 a 800 |
+
+---
+
+## Extensões do formato
+
+**Nenhuma extensão está em uso.** O editor grava só o que está na tabela acima. Os recursos
+abaixo ficaram de fora porque precisariam de atributos novos. A proposta fica registrada aqui; o
+TottemCamp precisa aceitá-la (no `sanitize` do servidor e na exibição) antes de o editor começar a
+gravá-la.
+
+| Recurso | Proposta | Elemento | Valores válidos |
+|---|---|---|---|
+| Largura da imagem | `data-width` | `figure[data-card]` | porcentagem de 10 a 100, arredondada a 0,1 (sem o atributo = 100) |
+| Alinhamento da imagem | `data-align` | `figure[data-card]` | `center`, `right` (sem o atributo = esquerda) |
+| Imagens lado a lado | `data-row` | `figure[data-card]` | o mesmo UUID (regex da imagem) em figuras **vizinhas** que dividem a linha; a soma das larguras de uma linha não passa de 100 |
+| Vídeo e arquivo | — | — | por enquanto entram como link comum `<a href>`, sem `iframe` nem cartão |
+
+---
+
+## O que foi movido para a demonstração
+
+Estes recursos saíram da biblioteca e ficam só em `demo/`:
+
+- **Exportar HTML** (com o sumário montado, as imagens como `<img>` e um estilo de leitura);
+- **tema claro e escuro** (os valores das variáveis `--tc-*` estão em `demo/demo.css`);
+- **"Área de edição"**: modos Padrão, ABNT (Times 12pt, recuo de 1,25 cm, citação recuada, numeração dos títulos e impressão) e Área Total;
+- **rascunho salvo no `localStorage`** (título, texto e modo da página);
+- **logotipo e cabeçalho da página**;
+- **dicas de botão** (`data-tooltip`): na biblioteca são só o atributo; a demonstração as desenha por CSS e o TottemCamp usa o seu `SharedTooltip`;
+- **seletor de emoji** simples (o app tem o seu, por `onRequestEmoji`);
+- **análise de mídia falsa**: `onPrepareMedia` devolve um id depois de 1 segundo (um link com a palavra `erro` mostra a mensagem de falha), e `mediaUrl` aponta para uma imagem local.
+
+Também saíram, sem substituto na biblioteca: o Shiki (o bloco de código usa a janela do app ou a
+embutida, sem realce), a ponte de ortografia nativa (agora só `spellcheck` e `lang`), a busca de
+mídia por `fetch`/`HEAD` (agora é o app que analisa, por `onPrepareMedia`), os vídeos embutidos e
+as imagens em base64.
+
+---
+
+## Estrutura
 
 ```
-├── dist/                   # Arquivos servidos ao navegador
-│   ├── index.html          # Estrutura HTML do editor
-│   ├── editor.css          # Estilos gerais da interface e ferramentas
-│   ├── editor.js           # Lógica principal, histórico e salvamento
-│   ├── blocks.js & .css    # Suporte a tabelas e blocos dinâmicos
-│   ├── commands.js         # Menu rápido acionado por \
+src/
+  index.ts              exportações públicas
+  engine.ts             createForumDocumentEditor (barra, histórico, colar, atalhos)
+  core.ts               peças comuns da instância (seleção, popovers, diálogos)
+  blocks.ts             código, retrátil, imagem
+  tables.ts  tasks.ts  toc.ts  slashMenu.ts  media.ts  imageViewer.ts
+  contextMenu.ts  codeDialog.ts  colorPicker.ts  inlineTools.ts  icons.ts
+  format/document.ts    serializar, ler (lista de permissões) e hidratar
+  format/rules.ts       regras do formato (regex, limites, RICH_PREFIX)
+  messages.ts           MESSAGES (gerado por npm run messages)
+  palette.ts  i18n.ts
+  react/                componente ForumDocumentEditor
+  styles/editor.css     CSS sob .forum-doc
+demo/                   página independente (index.html, demo.ts, demo.css)
+tests/                  Vitest + jsdom
+```

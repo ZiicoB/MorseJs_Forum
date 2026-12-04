@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json.schemastore.org/stylelintrc.json",
+  "rules": {
+    "color-no-hex": [true, { "message": "Cor solta: use um token var(--tc-*)." }],
+    "color-named": ["never", { "message": "Nome de cor solto: use um token var(--tc-*)." }],
+    "function-disallowed-list": [
+      ["rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch"],
+      { "message": "Cor solta: use um token var(--tc-*)." }
+    ],
+    "selector-max-type": [
+      0,
+      {
+        "ignore": ["compounded", "descendant", "child"],
+        "message": "Sem seletores globais de elemento: tudo fica sob .forum-doc."
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["demo/**/*.css"],
+      "rules": {
+        "color-no-hex": null,
+        "color-named": null,
+        "function-disallowed-list": null,
+        "selector-max-type": null
+      }
+    }
+  ],
+  "ignoreFiles": ["**/node_modules/**", "dist/**", "demo-dist/**", "legacy/**"]
+}
