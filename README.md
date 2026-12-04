@@ -3,7 +3,7 @@
 Biblioteca em TypeScript com o editor das publicações do fórum do **TottemCamp**, mais uma
 página de demonstração que funciona sozinha.
 
-- Sem dependências em tempo de execução. React é opcional, só para o componente em `./react`.
+- Uma dependência em tempo de execução: o Shiki (`shiki` ^4.5, a mesma versão do TottemCamp), que realça o bloco de código e só é baixado quando o primeiro bloco aparece. React é opcional, só para o componente em `./react`.
 - Várias instâncias funcionam na mesma página: não há IDs fixos nem variáveis em `window`.
 - Grava sempre no formato do TottemCamp: texto simples ou `::tottem-rich::` seguido de HTML de uma lista fechada (veja [Formato gravado](#formato-gravado)).
 
@@ -85,7 +85,7 @@ editor.destroy();       // remove o editor, ouvintes, popovers, diálogos e obse
 | `maxMedia` | não | limite de imagens. Padrão: 10 |
 | `textColors` | não | amostras de cor do texto. Padrão: `DEFAULT_TEXT_COLORS` (8 cores) |
 | `translate` | não | tradução; recebe o texto em português e os parâmetros `{nome}` |
-| `onRequestCode` | não | abre a janela de código do app, que responde com `insertCode(markdown)` ou `cancelCode()`. Sem ela, o editor usa uma janela simples embutida (sem realce) |
+| `onRequestCode` | não | abre a janela de código do app, que responde com `insertCode(markdown)` ou `cancelCode()`. Sem ela, o editor usa a janela embutida "Inserir Bloco de Código", igual à do chat |
 | `onRequestEmoji` | não | abre o seletor de emoji do app, que insere o emoji e chama `changedExternally()`. Sem ela, o botão não aparece |
 | `onPrepareMedia` | não | recebe o link de uma imagem e devolve o UUID da cópia aprovada pela moderação, ou lança `Error` com a mensagem para o usuário. Sem ela, "Adicionar mídia" não aparece |
 | `mediaUrl` | não | endereço da cópia aprovada. Padrão: `/api/v1/link-cards/${id}/media` |
@@ -149,6 +149,25 @@ A altura da área de texto é ajustável por `--forum-doc-min-height` (padrão 2
 `--forum-doc-max-height` (padrão 560px), com rolagem interna.
 
 ---
+
+## Bloco de código
+
+Funciona como o bloco de código do chat do TottemCamp.
+
+**Janela "Inserir Bloco de Código"** (botão da barra, `/` ou **Editar** num bloco):
+
+| Campo | Opções |
+|---|---|
+| Linguagem de Programação | Texto Puro, JavaScript, TypeScript, HTML, CSS, JSON, Python, SQL, C#, Java, C++, Rust, Go, Markdown, Bash / Shell. Padrão: JavaScript |
+| Tema Visual (Shiki) | Vitesse Dark (padrão) e One Dark Pro |
+| Código ou Texto | o código; **Inserir Código** fica desligado enquanto estiver vazio |
+
+- Tab escreve dois espaços, Ctrl+Enter (⌘+Enter) insere, Esc, **Cancelar** e o **X** fecham sem inserir.
+- O código é gravado sem os espaços e linhas vazias das pontas.
+- Um bloco novo abre com a linguagem e o tema da última vez. **Editar** abre com os do bloco; um bloco antigo com linguagem fora da lista mantém a dela.
+- A janela devolve o mesmo texto da janela do chat: `` ```python `` + quebra + código + quebra + `` ``` ``, com `:tema` depois da linguagem quando o tema não é o Vitesse Dark (`` ```python:one-dark-pro ``). Um app que passa `onRequestCode` responde no mesmo formato.
+
+**No editor**, o bloco mostra "Linguagem: Python", os botões **Editar**, **Copiar** (vira "Copiado!" por 2 segundos) e **Remover**, e o código realçado pelo Shiki. O fundo do tema não entra, só as cores do texto, como no chat. Até o realce chegar, aparece o código sem cores. O realce é só exibição: o que é gravado é o `<pre>` do formato abaixo.
 
 ## Formato gravado
 
@@ -232,8 +251,7 @@ Estes recursos saíram da biblioteca e ficam só em `demo/`:
 - **seletor de emoji** simples (o app tem o seu, por `onRequestEmoji`);
 - **análise de mídia falsa**: `onPrepareMedia` devolve um id depois de 1 segundo (um link com a palavra `erro` mostra a mensagem de falha), e `mediaUrl` aponta para uma imagem local.
 
-Também saíram, sem substituto na biblioteca: o Shiki (o bloco de código usa a janela do app ou a
-embutida, sem realce), a ponte de ortografia nativa (agora só `spellcheck` e `lang`), a busca de
+Também saíram, sem substituto na biblioteca: a ponte de ortografia nativa (agora só `spellcheck` e `lang`), a busca de
 mídia por `fetch`/`HEAD` (agora é o app que analisa, por `onPrepareMedia`), os vídeos embutidos e
 as imagens em base64.
 
@@ -247,6 +265,7 @@ src/
   engine.ts             createForumDocumentEditor (barra, histórico, colar, atalhos)
   core.ts               peças comuns da instância (seleção, popovers, diálogos)
   blocks.ts             código, retrátil, imagem
+  codeHighlighter.ts    realce do Shiki (linguagens, temas e HTML iguais aos do chat)
   tables.ts  tasks.ts  toc.ts  slashMenu.ts  media.ts  imageViewer.ts
   contextMenu.ts  codeDialog.ts  colorPicker.ts  inlineTools.ts  icons.ts
   format/document.ts    serializar, ler (lista de permissões) e hidratar

@@ -56,6 +56,9 @@ describe('MESSAGES', () => {
     const walker = document.createTreeWalker(root as Node, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       const value = (walker.currentNode.textContent ?? '').trim();
+      // Nomes de linguagem e de tema (JavaScript, One Dark Pro…) são nomes próprios, como no chat.
+      const option = walker.currentNode.parentElement?.closest('.forum-doc__code-dialog option');
+      if (option && option.getAttribute('value') !== 'text') continue;
       if (value && !/^«[\s\S]*»$/.test(value) && !/^[\d%#.,/:\s+-]*$|^H\d$|^[^\p{L}]+$/u.test(value)) untranslated.push(value);
     }
     root?.querySelectorAll('[aria-label],[data-tooltip],[placeholder]').forEach((element) => {

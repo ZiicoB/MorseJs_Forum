@@ -407,12 +407,15 @@
   pointer-events: none;
 }
 
-/* Bloco de código */
+/* Bloco de código: a mesma cara do bloco do chat ("Linguagem: X", copiar e o código
+   realçado pelo Shiki; o fundo do tema fica de fora, só as cores do texto entram). */
 .forum-doc .forum-doc__body .code-card {
   margin: 16px 0;
   overflow: hidden;
+  background-color: var(--tc-inset-bg);
   border: 1px solid var(--tc-border);
   border-radius: 8px;
+  box-shadow: var(--tc-shadow-sm);
 }
 
 .forum-doc .forum-doc__body .code-bar {
@@ -423,11 +426,13 @@
   font-size: 12px;
   color: var(--tc-text-muted);
   background-color: var(--tc-surface-raised);
+  border-bottom: 1px solid var(--tc-border);
   user-select: none;
 }
 
-.forum-doc .forum-doc__body .code-bar strong {
-  font-weight: 500;
+.forum-doc .forum-doc__body .code-language strong {
+  margin-left: 2px;
+  font-weight: 600;
   color: var(--tc-text);
 }
 
@@ -438,30 +443,57 @@
 }
 
 .forum-doc .forum-doc__body .code-actions button {
-  padding: 3px 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
   font-size: 12px;
+  font-weight: 500;
   color: var(--tc-text-muted);
   background: transparent;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 4px;
   cursor: pointer;
+  transition:
+    color 0.15s,
+    background-color 0.15s,
+    border-color 0.15s;
 }
 
 .forum-doc .forum-doc__body .code-actions button:hover {
   color: var(--tc-text);
   background-color: var(--tc-hover);
+  border-color: var(--tc-border);
+}
+
+.forum-doc .forum-doc__body .code-actions .forum-doc__icon {
+  width: 14px;
+  height: 14px;
+}
+
+.forum-doc .forum-doc__body .code-actions .code-copy.is-copied {
+  color: var(--tc-success-text);
+  background-color: color-mix(in srgb, var(--tc-success-text) 10%, transparent);
+  border-color: color-mix(in srgb, var(--tc-success-text) 40%, transparent);
 }
 
 .forum-doc .forum-doc__body .code-card pre {
-  max-height: 360px;
+  max-height: 480px;
   margin: 0;
   padding: 12px 14px;
   overflow: auto;
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
-  font-size: 13px;
-  line-height: 1.6;
+  font-family: "Cascadia Code", "JetBrains Mono", "Fira Code", Consolas, monospace;
+  font-size: 13.5px;
+  line-height: 1.55;
   white-space: pre;
-  background-color: var(--tc-inset-bg);
+  tab-size: 2;
+  background-color: transparent !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .forum-doc .forum-doc__body .code-actions button {
+    transition: none;
+  }
 }
 
 /* Tabelas */
@@ -950,8 +982,119 @@
   outline: none;
 }
 
+/* Janela "Inserir Bloco de Código" (a mesma do chat): cabeçalho, linguagem e tema lado
+   a lado, o código embaixo e os botões no rodapé. */
 .forum-doc .forum-doc__code-dialog {
   width: min(640px, calc(100vw - 24px));
+  padding: 0;
+}
+
+.forum-doc .forum-doc__code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  background-color: var(--tc-surface-raised);
+  border-bottom: 1px solid var(--tc-border);
+}
+
+.forum-doc .forum-doc__code-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.forum-doc .forum-doc__dialog .forum-doc__code-title h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.forum-doc .forum-doc__code-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  color: var(--tc-text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.forum-doc .forum-doc__code-close:hover {
+  color: var(--tc-text);
+  background-color: var(--tc-hover);
+}
+
+.forum-doc .forum-doc__code-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+}
+
+.forum-doc .forum-doc__code-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.forum-doc .forum-doc__code-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.forum-doc .forum-doc__dialog .forum-doc__code-label {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tc-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.forum-doc .forum-doc__code-dialog select {
+  padding: 10px 14px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--tc-text);
+  background-color: var(--tc-input-bg);
+  border: 1px solid var(--tc-input-border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.forum-doc .forum-doc__code-dialog textarea {
+  min-height: 200px;
+  max-height: 420px;
+  margin-top: 0;
+  padding: 14px;
+  font-family: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.forum-doc .forum-doc__code-dialog select:focus-visible,
+.forum-doc .forum-doc__code-dialog textarea:focus-visible {
+  border-color: var(--tc-input-border-focus);
+  outline: none;
+  box-shadow: 0 0 0 2px var(--tc-accent-soft);
+}
+
+.forum-doc .forum-doc__code-dialog .forum-doc__dialog-actions {
+  margin-top: 0;
+  padding: 14px 20px;
+  background-color: var(--tc-surface-raised);
+  border-top: 1px solid var(--tc-border);
+}
+
+@media (width <= 520px) {
+  .forum-doc .forum-doc__code-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 .forum-doc .forum-doc__dialog fieldset {

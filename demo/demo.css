@@ -13,6 +13,7 @@
   --tc-text-on-color: #ffffff;
   --tc-link: #ad88ff;
   --tc-danger-text: #f87171;
+  --tc-success-text: #4ade80;
   --tc-border: #2c2c33;
   --tc-border-strong: #3d3d45;
   --tc-accent: #7a52ff;
@@ -50,6 +51,7 @@
   --tc-text-muted: #6b6b75;
   --tc-link: #6a3df0;
   --tc-danger-text: #c92a2a;
+  --tc-success-text: #2b8a3e;
   --tc-border: #dcdce3;
   --tc-border-strong: #c6c6cf;
   --tc-accent-soft: #7a52ff1a;

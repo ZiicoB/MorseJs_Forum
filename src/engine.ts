@@ -1,4 +1,12 @@
-import { codeCard, ensureEditableEdges, foldBlock, parseCodeMarkdown, setFoldOpen, type BlockContext } from './blocks';
+import {
+  codeCard,
+  ensureEditableEdges,
+  foldBlock,
+  parseCodeMarkdown,
+  setCodeCopyState,
+  setFoldOpen,
+  type BlockContext,
+} from './blocks';
 import { setupCodeDialog } from './codeDialog';
 import { FloatingColorPicker } from './colorPicker';
 import { setupContextMenu } from './contextMenu';
@@ -1326,9 +1334,14 @@ export function createForumDocumentEditor(host: HTMLElement, options: ForumEdito
       const code = card.querySelector('pre')?.textContent ?? '';
       if (action === 'edit') core.requestCode(code, card);
       else if (action === 'copy') {
-        void copyText(root, signal, code).then((copied) =>
-          announce(copied ? t('Código copiado.') : t('A cópia foi bloqueada pelo navegador. Use Ctrl+C ou Ctrl+X.')),
-        );
+        const copyButton = target.closest<HTMLElement>('[data-code-action]');
+        void copyText(root, signal, code).then((copied) => {
+          announce(copied ? t('Código copiado.') : t('A cópia foi bloqueada pelo navegador. Use Ctrl+C ou Ctrl+X.'));
+          if (!copied || !copyButton) return;
+          // Como no chat: "Copiado!" com o ícone de confirmação por 2 segundos.
+          setCodeCopyState(t, copyButton, true);
+          window.setTimeout(() => setCodeCopyState(t, copyButton, false), 2000);
+        });
       } else if (action === 'delete') {
         beforeChange();
         removeBlock(editor, card, ensureEditableEdges);

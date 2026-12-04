@@ -1,3 +1,4 @@
+import { codeLanguageName, highlightCode } from './codeHighlighter';
 import { emptyParagraph, node } from './core';
 import { DEFAULT_CODE_THEME, SAFE_CODE_OPTION } from './format/rules';
 import type { Translate } from './i18n';
@@ -54,25 +55,52 @@ export function setFoldOpen(t: Translate, fold: HTMLElement, open: boolean) {
   toggle?.setAttribute('aria-label', open ? t('Recolher bloco') : t('Expandir bloco'));
 }
 
-/** Bloco de código do editor: o texto fica fixo e muda pela janela de código. */
+/** Rótulo e ícone do botão de copiar do bloco de código: "Copiar" ou "Copiado!". */
+export function setCodeCopyState(t: Translate, button: HTMLElement, copied: boolean) {
+  button.classList.toggle('is-copied', copied);
+  button.innerHTML = iconMarkup(copied ? 'check' : 'copy');
+  button.append(node('span', {}, copied ? t('Copiado!') : t('Copiar')));
+}
+
+/**
+ * Bloco de código do editor, com a mesma cara do bloco do chat: "Linguagem: X", copiar
+ * e o código realçado pelo Shiki. O texto fica fixo e muda pela janela de código.
+ *
+ * O `<pre>` de origem guarda o código e é o que a gravação lê; o realce é só exibição
+ * (`data-editor-ui`) e, enquanto não chega, o `<pre>` de origem fica à mostra.
+ */
 export function codeCard({ t }: BlockContext, language: string, theme: string, code: string): HTMLElement {
+  const name = codeLanguageName(t, language);
   const card = node('div', {
     class: 'code-card',
     contenteditable: 'false',
+    role: 'group',
+    'aria-label': t('Bloco de código {linguagem}', { linguagem: name }),
     'data-language': language,
     'data-theme': theme,
   });
   const bar = node('div', { class: 'code-bar', 'data-editor-ui': '' });
+  const label = node('span', { class: 'code-language' }, `${t('Linguagem:')} `);
+  label.append(node('strong', {}, name));
   const actions = node('span', { class: 'code-actions' });
+  const copy = node('button', { type: 'button', class: 'code-copy', 'data-code-action': 'copy', title: t('Copiar código') });
+  setCodeCopyState(t, copy, false);
   actions.append(
     node('button', { type: 'button', 'data-code-action': 'edit' }, t('Editar')),
-    node('button', { type: 'button', 'data-code-action': 'copy' }, t('Copiar')),
+    copy,
     node('button', { type: 'button', 'data-code-action': 'delete' }, t('Remover')),
   );
-  bar.append(node('strong', {}, language === 'text' ? t('Texto simples') : language), actions);
-  const pre = node('pre');
+  bar.append(label, actions);
+  const pre = node('pre', { class: 'code-source' });
   pre.append(node('code', {}, code));
-  card.append(bar, pre);
+  const view = node('div', { class: 'code-view', 'data-editor-ui': '' });
+  view.hidden = true;
+  card.append(bar, pre, view);
+  void highlightCode(code, language, theme).then((html) => {
+    view.innerHTML = html;
+    view.hidden = false;
+    pre.hidden = true;
+  });
   return card;
 }
 

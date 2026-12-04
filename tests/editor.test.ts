@@ -256,3 +256,121 @@ describe('cópia', () => {
     controller.abort();
   });
 });
+
+describe('bloco de código (igual ao do chat)', () => {
+  const openDialog = (host: HTMLElement) => {
+    host.querySelector<HTMLButtonElement>('.forum-doc__toolbar [aria-label="Bloco de código"]')?.click();
+    const dialog = host.querySelector<HTMLDialogElement>('.forum-doc__code-dialog');
+    if (!dialog) throw new Error('janela de código não encontrada');
+    const [language, theme] = dialog.querySelectorAll('select');
+    const code = dialog.querySelector('textarea');
+    const confirm = dialog.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (!language || !theme || !code || !confirm) throw new Error('campos da janela não encontrados');
+    return { dialog, language, theme, code, confirm };
+  };
+  const type = (code: HTMLTextAreaElement, text: string) => {
+    code.value = text;
+    code.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+
+  it('pede linguagem, tema e código, e só insere com código', () => {
+    const { host, controller } = mount();
+    const { dialog, language, theme, code, confirm } = openDialog(host);
+    expect(dialog.open).toBe(true);
+    expect(dialog.querySelector('h2')?.textContent).toBe('Inserir Bloco de Código');
+    expect([...language.options].map((option) => option.value)).toEqual([
+      'text', 'javascript', 'typescript', 'html', 'css', 'json', 'python', 'sql',
+      'csharp', 'java', 'cpp', 'rust', 'go', 'markdown', 'bash',
+    ]);
+    expect([...theme.options].map((option) => option.textContent)).toEqual(['Vitesse Dark', 'One Dark Pro']);
+    expect(language.value).toBe('javascript');
+    expect(theme.value).toBe('vitesse-dark');
+    expect(confirm.disabled).toBe(true);
+
+    language.value = 'python';
+    theme.value = 'one-dark-pro';
+    type(code, '\n  print(1)\n\n');
+    expect(confirm.disabled).toBe(false);
+    press(code, 'Enter', { ctrlKey: true });
+
+    expect(dialog.open).toBe(false);
+    expect(controller.getValue()).toContain(
+      '<pre data-language="python" data-theme="one-dark-pro"><code>print(1)</code></pre>',
+    );
+    const card = host.querySelector('.code-card');
+    expect(card?.querySelector('.code-language')?.textContent).toBe('Linguagem: Python');
+    expect(card?.getAttribute('aria-label')).toBe('Bloco de código Python');
+  });
+
+  it('Tab escreve recuo, Esc e o X fecham sem inserir', () => {
+    const { host, controller } = mount();
+    const { dialog, code } = openDialog(host);
+    type(code, 'a');
+    code.setSelectionRange(1, 1);
+    press(code, 'Tab');
+    expect(code.value).toBe('a  ');
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    expect(dialog.open).toBe(false);
+
+    openDialog(host);
+    dialog.querySelector<HTMLButtonElement>('.forum-doc__code-close')?.click();
+    expect(dialog.open).toBe(false);
+    expect(host.querySelector('.code-card')).toBeNull();
+    expect(controller.getValue()).not.toContain('<pre');
+  });
+
+  it('Editar reabre com a linguagem e o tema do bloco; o próximo bloco lembra a última escolha', () => {
+    const { host, controller } = mount();
+    controller.setValue(
+      RICH_PREFIX + '<pre data-language="ts" data-theme="one-dark-pro"><code>const a = 1;</code></pre>',
+    );
+    host.querySelector<HTMLButtonElement>('.code-card [data-code-action="edit"]')?.click();
+    const dialog = host.querySelector<HTMLDialogElement>('.forum-doc__code-dialog');
+    const [language, theme] = dialog?.querySelectorAll('select') ?? [];
+    const code = dialog?.querySelector('textarea');
+    expect(language?.value).toBe('typescript');
+    expect(theme?.value).toBe('one-dark-pro');
+    expect(code?.value).toBe('const a = 1;');
+    if (code) type(code, 'const a = 2;');
+    dialog?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+    expect(host.querySelectorAll('.code-card')).toHaveLength(1);
+    expect(controller.getValue()).toContain(
+      '<pre data-language="typescript" data-theme="one-dark-pro"><code>const a = 2;</code></pre>',
+    );
+
+    const next = openDialog(host);
+    expect(next.language.value).toBe('typescript');
+    expect(next.theme.value).toBe('one-dark-pro');
+  });
+
+  it('mostra o código realçado pelo Shiki sem mudar o que é gravado', async () => {
+    const { host, controller } = mount();
+    const stored = RICH_PREFIX + '<pre data-language="javascript" data-theme="vitesse-dark"><code>const a = 1;</code></pre>';
+    controller.setValue(stored);
+    const card = host.querySelector<HTMLElement>('.code-card');
+    await vi.waitFor(() => expect(card?.querySelector('.code-view pre.shiki span[style]')).not.toBeNull(), {
+      timeout: 10000,
+    });
+    expect(card?.querySelector<HTMLElement>('.code-source')?.hidden).toBe(true);
+    expect(card?.querySelector<HTMLElement>('.code-view')?.hidden).toBe(false);
+    expect(controller.getValue()).toBe(stored);
+  });
+
+  it('Copiar troca para "Copiado!" por 2 segundos', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+      const { host, controller } = mount();
+      controller.setValue(RICH_PREFIX + '<pre data-language="text"><code>x</code></pre>');
+      const copy = host.querySelector<HTMLButtonElement>('.code-card [data-code-action="copy"]');
+      copy?.click();
+      await vi.waitFor(() => expect(copy?.textContent).toBe('Copiado!'));
+      expect(writeText).toHaveBeenCalledWith('x');
+      vi.advanceTimersByTime(2000);
+      expect(copy?.textContent).toBe('Copiar');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
