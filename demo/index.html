@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/five_morsejs.png" />
+    <link rel="icon" type="image/png" sizes="256x256" href="/morsejs.png" />
+    <link rel="apple-touch-icon" href="/morsejs.png" />
+    <title>Editor MorseJs — demonstração</title>
+    <script>
+      // Aplica o tema salvo antes de desenhar a página (evita piscar).
+      if (localStorage.getItem('morsejs-forum:tema') === 'claro') document.documentElement.classList.add('light');
+    </script>
+  </head>
+  <body>
+    <header class="demo-header">
+      <div class="demo-brand">
+        <img class="demo-logo" src="/morsejs.png" width="40" height="40" alt="MorseJs" />
+        <div>
+          <small>TOTTEMCAMP / FÓRUM</small>
+          <h1>Nova publicação</h1>
+        </div>
+      </div>
+      <div class="demo-actions">
+        <span id="demo-notice" role="status"></span>
+        <label class="demo-mode">
+          <span>Página</span>
+          <select id="demo-page-mode" aria-label="Modo da página">
+            <option value="default">Padrão</option>
+            <option value="abnt">ABNT</option>
+            <option value="full">Área Total</option>
+          </select>
+        </label>
+        <button type="button" id="demo-theme" aria-label="Alternar tema" data-tooltip="Alternar tema">☾</button>
+        <button type="button" id="demo-clear">Limpar rascunho</button>
+        <button type="button" id="demo-export" class="demo-primary">Exportar HTML</button>
+      </div>
+    </header>
+
+    <main class="demo-main">
+      <div class="demo-paper">
+        <input id="demo-title" class="demo-title" placeholder="Título da publicação" aria-label="Título da publicação" maxlength="200" />
+        <label for="demo-editor-body" class="demo-sr">Conteúdo da publicação</label>
+        <div id="demo-editor"></div>
+      </div>
+      <footer class="demo-foot">
+        <span class="demo-counts"><span id="demo-words"></span><span class="demo-dot" aria-hidden="true"></span><span id="demo-characters"></span></span>
+        <span id="demo-save"></span>
+      </footer>
+    </main>
+
+    <section class="demo-help" aria-labelledby="demo-help-title">
+      <h2 id="demo-help-title">Para testar</h2>
+      <ul>
+        <li>Digite <kbd>/</kbd> no começo de uma linha para abrir o menu rápido.</li>
+        <li>Em <strong>Adicionar mídia</strong>, qualquer link vira uma imagem de exemplo depois de 1 segundo. Um link com a palavra <code>erro</code> mostra a mensagem de falha.</li>
+        <li>Dois cliques na imagem abrem o visualizador; a marcação está ligada nesta demonstração.</li>
+        <li>Botão direito abre o menu do editor; <kbd>Shift</kbd> + botão direito abre o do navegador (ortografia).</li>
+      </ul>
+    </section>
+
+    <script type="module" src="./demo.ts"></script>
+  </body>
+</html>

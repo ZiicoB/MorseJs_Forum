@@ -1,0 +1,423 @@
+/* ===================================================================
+   Página de demonstração. Os valores das variáveis --tc-* ficam só aqui:
+   no TottemCamp eles vêm do tema do app.
+   =================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  --tc-white: #ffffff;
+  --tc-black: #000000;
+  --tc-text: #eeeef0;
+  --tc-text-muted: #919198;
+  --tc-text-on-color: #ffffff;
+  --tc-link: #ad88ff;
+  --tc-danger-text: #f87171;
+  --tc-border: #2c2c33;
+  --tc-border-strong: #3d3d45;
+  --tc-accent: #7a52ff;
+  --tc-accent-hover: #6a42ef;
+  --tc-accent-soft: #7a52ff20;
+  --tc-accent-muted: #7a52ff33;
+  --tc-accent-text: #ad88ff;
+  --tc-input-bg: #0e0e11;
+  --tc-inset-bg: #0a0a0c;
+  --tc-surface-raised: #141418;
+  --tc-layer-menu: #1c1c21;
+  --tc-layer-card: #202026;
+  --tc-layer-content: #18181b;
+  --tc-hover: #26262c;
+  --tc-menu-bg: #1c1c21;
+  --tc-menu-border: #2f2f37;
+  --tc-menu-item-hover: #2a2a31;
+  --tc-menu-item-selected-bg: #7a52ff2e;
+  --tc-button-primary-bg: #7a52ff;
+  --tc-button-secondary-bg: #2a2a31;
+  --tc-input-border: #34343c;
+  --tc-input-border-focus: #7a52ff;
+  --tc-shadow-sm: 0 2px 8px #0000004d;
+  --tc-shadow-md: 0 8px 24px #00000066;
+  --tc-shadow-lg: 0 16px 48px #00000099;
+  --tc-backdrop: #00000099;
+
+  --demo-page: #18181b;
+}
+
+:root.light {
+  color-scheme: light;
+
+  --tc-text: #25252b;
+  --tc-text-muted: #6b6b75;
+  --tc-link: #6a3df0;
+  --tc-danger-text: #c92a2a;
+  --tc-border: #dcdce3;
+  --tc-border-strong: #c6c6cf;
+  --tc-accent-soft: #7a52ff1a;
+  --tc-accent-muted: #7a52ff26;
+  --tc-accent-text: #6a3df0;
+  --tc-input-bg: #ffffff;
+  --tc-inset-bg: #f3f3f6;
+  --tc-surface-raised: #f7f7f9;
+  --tc-layer-menu: #ffffff;
+  --tc-layer-card: #fafafb;
+  --tc-layer-content: #f1f1f4;
+  --tc-hover: #ececf1;
+  --tc-menu-bg: #ffffff;
+  --tc-menu-border: #dcdce3;
+  --tc-menu-item-hover: #f0f0f4;
+  --tc-menu-item-selected-bg: #7a52ff1f;
+  --tc-button-secondary-bg: #ececf1;
+  --tc-input-border: #d5d5de;
+  --tc-shadow-sm: 0 2px 8px #0000001a;
+  --tc-shadow-md: 0 8px 24px #00000024;
+  --tc-shadow-lg: 0 16px 48px #00000033;
+  --tc-backdrop: #00000059;
+
+  --demo-page: #f1f1f4;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font: 15px Arial, sans-serif;
+  color: var(--tc-text);
+  background: var(--demo-page);
+}
+
+.demo-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 1050px;
+  margin: 40px auto 20px;
+  padding: 0 24px;
+}
+
+.demo-brand {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.demo-brand small {
+  font-size: 12px;
+  letter-spacing: 1.5px;
+  color: var(--tc-text-muted);
+}
+
+.demo-brand h1 {
+  margin: 6px 0 0;
+  font-size: 22px;
+}
+
+.demo-logo {
+  border-radius: 10px;
+}
+
+.demo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.demo-actions button,
+.demo-actions select {
+  height: 34px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--tc-text);
+  background: var(--tc-button-secondary-bg);
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.demo-actions .demo-primary {
+  color: var(--tc-text-on-color);
+  background: var(--tc-button-primary-bg);
+}
+
+.demo-mode {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--tc-text-muted);
+}
+
+#demo-notice {
+  font-size: 13px;
+  color: var(--tc-accent-text);
+}
+
+.demo-main {
+  max-width: 1000px;
+  margin: 0 auto 24px;
+  padding: 0 24px;
+}
+
+.demo-paper {
+  padding: 28px 32px 32px;
+  background: var(--tc-layer-content);
+  border: 1px solid var(--tc-border);
+  border-radius: 12px;
+  box-shadow: var(--tc-shadow-md);
+}
+
+.demo-title {
+  width: 100%;
+  margin: 0 0 16px;
+  padding: 6px 0;
+  font: 700 26px Arial, sans-serif;
+  color: var(--tc-text);
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+.demo-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.demo-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 4px 0;
+  font-size: 12px;
+  color: var(--tc-text-muted);
+}
+
+.demo-counts {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.demo-dot {
+  width: 6px;
+  height: 6px;
+  background: var(--tc-accent);
+  border-radius: 50%;
+}
+
+.demo-help {
+  max-width: 1000px;
+  margin: 0 auto 60px;
+  padding: 0 24px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--tc-text-muted);
+}
+
+.demo-help h2 {
+  font-size: 14px;
+  color: var(--tc-text);
+}
+
+.demo-help kbd,
+.demo-help code {
+  padding: 1px 5px;
+  font-size: 12px;
+  background: var(--tc-hover);
+  border-radius: 4px;
+}
+
+/* Dicas: no TottemCamp quem mostra data-tooltip é o próprio app. */
+.demo-paper [data-tooltip]:hover::after,
+.demo-actions [data-tooltip]:hover::after {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  z-index: 40;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--tc-text);
+  white-space: nowrap;
+  content: attr(data-tooltip);
+  background: var(--tc-layer-menu);
+  border: 1px solid var(--tc-border);
+  border-radius: 6px;
+  box-shadow: var(--tc-shadow-sm);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.demo-actions [data-tooltip] {
+  position: relative;
+}
+
+/* Emoji */
+.demo-emoji {
+  inset: auto;
+  display: none;
+  grid-template-columns: repeat(6, 36px);
+  gap: 4px;
+  margin: 0;
+  padding: 8px;
+  background: var(--tc-menu-bg);
+  border: 1px solid var(--tc-menu-border);
+  border-radius: 12px;
+  box-shadow: var(--tc-shadow-lg);
+}
+
+.demo-emoji:popover-open {
+  display: grid;
+}
+
+.demo-emoji button {
+  width: 36px;
+  height: 36px;
+  font-size: 20px;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.demo-emoji button:hover {
+  background: var(--tc-menu-item-hover);
+}
+
+/* Modos de página -------------------------------------------------------- */
+body[data-page-mode="full"] .demo-main,
+body[data-page-mode="full"] .demo-header,
+body[data-page-mode="full"] .demo-help {
+  max-width: none;
+}
+
+body[data-page-mode="full"] .demo-paper {
+  padding: 24px 16px;
+}
+
+body[data-page-mode="full"] .forum-doc {
+  --forum-doc-max-height: calc(100dvh - 220px);
+}
+
+/* ABNT: folha A4 com margens 3/2 cm, texto 12 pt, entrelinha 1,5, recuo de
+   1,25 cm e títulos numerados. */
+body[data-page-mode="abnt"] .demo-main {
+  max-width: calc(210mm + 48px);
+}
+
+body[data-page-mode="abnt"] .demo-paper {
+  min-height: 297mm;
+  padding: 30mm 20mm 20mm 30mm;
+  font: 12pt/1.5 "Times New Roman", Times, serif;
+}
+
+body[data-page-mode="abnt"] .demo-title {
+  font: 700 12pt/1.5 "Times New Roman", Times, serif;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+body[data-page-mode="abnt"] .forum-doc {
+  --forum-doc-max-height: none;
+}
+
+body[data-page-mode="abnt"] .forum-doc__body {
+  counter-reset: abnt-1;
+  padding: 16px 20px;
+  font: 12pt/1.5 "Times New Roman", Times, serif;
+}
+
+body[data-page-mode="abnt"] .forum-doc__body > p {
+  text-align: justify;
+  text-indent: 1.25cm;
+}
+
+body[data-page-mode="abnt"] .forum-doc__body > :is(h1, h2, h3, h4) {
+  margin: 1.5em 0;
+  font-size: 12pt;
+  line-height: 1.5;
+}
+
+body[data-page-mode="abnt"] .forum-doc__body > h1 {
+  counter-increment: abnt-1;
+  counter-reset: abnt-2;
+  text-transform: uppercase;
+}
+
+body[data-page-mode="abnt"] .forum-doc__body > h2 {
+  counter-increment: abnt-2;
+  counter-reset: abnt-3;
+}
+
+body[data-page-mode="abnt"] .forum-doc__body > h3 {
+  counter-increment: abnt-3;
+  counter-reset: abnt-4;
+  font-weight: 400;
+}
+
+body[data-page-mode="abnt"] .forum-doc__body > h4 {
+  counter-increment: abnt-4;
+  font-weight: 400;
+  font-style: italic;
+}
+
+body[data-page-mode="abnt"] .forum-doc__body > h1::before { content: counter(abnt-1) "\00a0"; }
+body[data-page-mode="abnt"] .forum-doc__body > h2::before { content: counter(abnt-1) "." counter(abnt-2) "\00a0"; }
+body[data-page-mode="abnt"] .forum-doc__body > h3::before { content: counter(abnt-1) "." counter(abnt-2) "." counter(abnt-3) "\00a0"; }
+body[data-page-mode="abnt"] .forum-doc__body > h4::before {
+  content: counter(abnt-1) "." counter(abnt-2) "." counter(abnt-3) "." counter(abnt-4) "\00a0";
+}
+
+body[data-page-mode="abnt"] .forum-doc__body > blockquote {
+  margin: 1.5em 0 1.5em 4cm;
+  padding: 0;
+  font-size: 10pt;
+  line-height: 1;
+  color: inherit;
+  text-align: justify;
+  border: 0;
+}
+
+@media print {
+  body[data-page-mode="abnt"] {
+    background: #ffffff;
+  }
+
+  body[data-page-mode="abnt"] :is(.demo-header, .demo-foot, .demo-help, .forum-doc__toolbar, [data-editor-ui]) {
+    display: none;
+  }
+
+  body[data-page-mode="abnt"] :is(.demo-main, .demo-paper) {
+    max-width: none;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    color: #000000;
+    background: #ffffff;
+    border: 0;
+    box-shadow: none;
+  }
+
+  body[data-page-mode="abnt"] .forum-doc {
+    border: 0;
+    box-shadow: none;
+  }
+}
+
+@media (width <= 600px) {
+  .demo-paper {
+    padding: 18px 12px;
+  }
+
+  body[data-page-mode="abnt"] .demo-paper {
+    min-height: 0;
+    padding: 20px 14px;
+  }
+}
