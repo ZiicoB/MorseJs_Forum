@@ -5,7 +5,7 @@ página de demonstração que funciona sozinha.
 
 - Uma dependência em tempo de execução: o Shiki (`shiki` ^4.5, a mesma versão do TottemCamp), que realça o bloco de código e só é baixado quando o primeiro bloco aparece. React é opcional, só para o componente em `./react`.
 - Várias instâncias funcionam na mesma página: não há IDs fixos nem variáveis em `window`.
-- Grava sempre no formato do TottemCamp: texto simples ou `::tottem-rich::` seguido de HTML de uma lista fechada (veja [Formato gravado](#formato-gravado)).
+- Grava sempre no formato do TottemCamp: texto simples ou `::tottem-rich::` seguido de HTML de uma lista fechada (veja [Formato gravado](#formato-gravado)), mais as [extensões](#extensões-do-formato) de largura, alinhamento, linha e spoiler das imagens e de largura da tabela.
 
 ---
 
@@ -87,7 +87,7 @@ editor.destroy();       // remove o editor, ouvintes, popovers, diálogos e obse
 | `translate` | não | tradução; recebe o texto em português e os parâmetros `{nome}` |
 | `onRequestCode` | não | abre a janela de código do app, que responde com `insertCode(markdown)` ou `cancelCode()`. Sem ela, o editor usa a janela embutida "Inserir Bloco de Código", igual à do chat |
 | `onRequestEmoji` | não | abre o seletor de emoji do app, que insere o emoji e chama `changedExternally()`. Sem ela, o botão não aparece |
-| `onPrepareMedia` | não | recebe o link de uma imagem e devolve o UUID da cópia aprovada pela moderação, ou lança `Error` com a mensagem para o usuário. Sem ela, "Adicionar mídia" não aparece |
+| `onPrepareMedia` | não | recebe o link de uma imagem e devolve o UUID da cópia aprovada pela moderação, ou lança `Error` com a mensagem para o usuário. Links de vídeo e de arquivo não passam por aqui: entram direto como cartão. Sem ela, "Adicionar mídia" não aparece |
 | `mediaUrl` | não | endereço da cópia aprovada. Padrão: `/api/v1/link-cards/${id}/media` |
 | `onAnnotatedImage` | não | recebe a imagem marcada (`Blob`) e devolve o UUID da nova cópia aprovada. Sem ela, a marcação fica desligada |
 
@@ -224,17 +224,43 @@ fora desta lista. Linhas vazias no começo e no fim são removidas. `setValue(x)
 
 ## Extensões do formato
 
-**Nenhuma extensão está em uso.** O editor grava só o que está na tabela acima. Os recursos
-abaixo ficaram de fora porque precisariam de atributos novos. A proposta fica registrada aqui; o
-TottemCamp precisa aceitá-la (no `sanitize` do servidor e na exibição) antes de o editor começar a
-gravá-la.
+**Estas extensões estão em uso.** O editor grava os atributos abaixo além dos da lista acima. O
+TottemCamp precisa aceitá-los no `sanitize` do servidor e na exibição; enquanto não aceitar, o
+servidor os descarta e a imagem volta ao tamanho cheio, à esquerda e sem spoiler.
 
-| Recurso | Proposta | Elemento | Valores válidos |
+| Recurso | Atributo | Elemento | Valores válidos |
 |---|---|---|---|
-| Largura da imagem | `data-width` | `figure[data-card]` | porcentagem de 10 a 100, arredondada a 0,1 (sem o atributo = 100) |
-| Alinhamento da imagem | `data-align` | `figure[data-card]` | `center`, `right` (sem o atributo = esquerda) |
-| Imagens lado a lado | `data-row` | `figure[data-card]` | o mesmo UUID (regex da imagem) em figuras **vizinhas** que dividem a linha; a soma das larguras de uma linha não passa de 100 |
-| Vídeo e arquivo | — | — | por enquanto entram como link comum `<a href>`, sem `iframe` nem cartão |
+| Largura da imagem | `data-width` | `figure[data-card]` | porcentagem da linha, de 10 a 100, arredondada a 0,1 (sem o atributo = 100) |
+| Alinhamento da imagem | `data-align` | `figure[data-card]` | `center`, `right` (sem o atributo = esquerda). Numa linha de imagens, todas gravam o alinhamento da linha |
+| Imagens lado a lado | `data-row` | `figure[data-card]` | o mesmo UUID (regex da imagem) em **duas ou mais** figuras **vizinhas**; um `data-row` sem vizinha igual é descartado. Se as larguras somarem mais de 100, as imagens encolhem para caber |
+| Imagem oculta | `data-spoiler="true"` e `data-spoiler-type` | `figure[data-card]` | os mesmos tipos do texto oculto (`spoiler`, `sensivel`, `18plus`) |
+| Largura da tabela | `data-width` | `table` | porcentagem de 10 a 100, arredondada a 0,1 (sem o atributo = 100) |
+
+Ordem dos atributos na figura: `data-card`, `data-width`, `data-align`, `data-row`,
+`data-spoiler`, `data-spoiler-type`. Exemplo:
+
+```html
+<figure data-card="<uuid>" data-width="48" data-row="<uuid-da-linha>"></figure>
+<figure data-card="<uuid>" data-width="48" data-row="<uuid-da-linha>" data-spoiler="true" data-spoiler-type="sensivel"></figure>
+```
+
+**Vídeo e arquivo** não usam atributo novo: são gravados como um parágrafo só com o link,
+`<p><a href="…">…</a></p>`, com o texto igual ao endereço. No editor, um parágrafo assim com
+link do YouTube, do Vimeo, de vídeo (`.mp4`, `.webm`…) ou de arquivo (`.pdf`, `.zip`, `.docx`…)
+vira um cartão com ícone, nome do site e o botão "Abrir"; nada é embutido nem baixado. No
+TottemCamp, até ele desenhar o cartão, aparece como link comum.
+
+### Edição de mídia e tabela
+
+- **Imagem:** alças nas laterais mudam a largura (clique duplo volta a 100%); o botão de
+  alinhamento alterna esquerda, centro e direita; o botão de spoiler esconde a imagem sob
+  partículas animadas. Arrastar uma imagem pela alça até o lado de outra põe as duas na mesma
+  linha; arrastar para cima ou para baixo da linha tira a imagem dela.
+- **Marcação:** a borracha apaga só a marcação em que você clica, e cada apagada pode ser desfeita.
+- **Tabela:** a alça no canto inferior direito muda a largura e a altura da tabela inteira (as
+  linhas crescem na mesma proporção); clique duplo volta ao tamanho padrão.
+- **Spoiler:** texto e imagem ficam sob partículas animadas e aparecem ao passar o
+  mouse ou ao pôr o cursor dentro. Com "reduzir movimento" ligado no sistema, as partículas param.
 
 ---
 
@@ -244,12 +270,12 @@ Estes recursos saíram da biblioteca e ficam só em `demo/`:
 
 - **Exportar HTML** (com o sumário montado, as imagens como `<img>` e um estilo de leitura);
 - **tema claro e escuro** (os valores das variáveis `--tc-*` estão em `demo/demo.css`);
-- **"Área de edição"**: modos Padrão, ABNT (Times 12pt, recuo de 1,25 cm, citação recuada, numeração dos títulos e impressão) e Área Total;
+- **"Área de edição"**: modos Padrão e Área Total;
 - **rascunho salvo no `localStorage`** (título, texto e modo da página);
 - **logotipo e cabeçalho da página**;
 - **dicas de botão** (`data-tooltip`): na biblioteca são só o atributo; a demonstração as desenha por CSS e o TottemCamp usa o seu `SharedTooltip`;
 - **seletor de emoji** simples (o app tem o seu, por `onRequestEmoji`);
-- **análise de mídia falsa**: `onPrepareMedia` devolve um id depois de 1 segundo (um link com a palavra `erro` mostra a mensagem de falha), e `mediaUrl` aponta para uma imagem local.
+- **análise de mídia simulada**: `onPrepareMedia` confere se o link abre como imagem, devolve um id novo e guarda no `localStorage` o link de cada id; `mediaUrl` mostra a imagem original desse link (sem link guardado, uma imagem local de exemplo). A biblioteca continua sem carregar a imagem de origem: quem decide o endereço é o `mediaUrl` do app.
 
 Também saíram, sem substituto na biblioteca: a ponte de ortografia nativa (agora só `spellcheck` e `lang`), a busca de
 mídia por `fetch`/`HEAD` (agora é o app que analisa, por `onPrepareMedia`), os vídeos embutidos e
