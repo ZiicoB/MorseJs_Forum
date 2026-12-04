@@ -16,11 +16,13 @@ describe('MESSAGES', () => {
     const used = new Set<string>(DEFAULT_TEXT_COLORS.map((color) => color.label));
     for (const { text } of sources) for (const match of text.matchAll(/\bt\(\s*'([^']+)'/g)) if (match[1]) used.add(match[1]);
 
-    const missing = [...used].filter((text) => !(text in MESSAGES));
-    const stale = Object.keys(MESSAGES).filter((text) => !used.has(text));
+    const known = new Set(MESSAGES);
+    const missing = [...used].filter((text) => !known.has(text));
+    const stale = MESSAGES.filter((text) => !used.has(text));
     expect(missing, 'frases fora de MESSAGES (rode npm run messages)').toEqual([]);
     expect(stale, 'frases que não são mais usadas (rode npm run messages)').toEqual([]);
-    for (const [key, value] of Object.entries(MESSAGES)) expect(value).toBe(key);
+    expect(known.size, 'frases repetidas').toBe(MESSAGES.length);
+    expect(Object.isFrozen(MESSAGES)).toBe(true);
   });
 
   it('toda chamada de tradução usa um texto fixo (exceto os rótulos de cor)', () => {
@@ -64,7 +66,7 @@ describe('MESSAGES', () => {
       }
     });
     expect(untranslated).toEqual([]);
-    expect(seen.every((text) => text in MESSAGES)).toBe(true);
+    expect(seen.every((text) => MESSAGES.includes(text))).toBe(true);
     controller.destroy();
   });
 });

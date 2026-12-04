@@ -21,18 +21,18 @@ export function collectMessages(root = 'src') {
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll('\\', '/').split('/').pop())) {
   const messages = collectMessages();
-  const lines = messages.map((text) => `  ${JSON.stringify(text)}: ${JSON.stringify(text)},`);
+  const lines = messages.map((text) => `  ${JSON.stringify(text)},`);
   writeFileSync(
     'src/messages.ts',
     [
       '/**',
-      ' * Todos os textos da interface, em português. A chave é o próprio texto: um app que',
-      ' * traduz o editor monta a sua tabela a partir daqui e passa `translate`.',
+      ' * Todos os textos da interface, em português, que passam por `translate`: um app',
+      ' * que traduz o editor monta o seu catálogo a partir desta lista.',
       ' * Gerado por scripts/messages.mjs (npm run messages).',
       ' */',
-      'export const MESSAGES: Readonly<Record<string, string>> = Object.freeze({',
+      'export const MESSAGES: readonly string[] = Object.freeze([',
       ...lines,
-      '});',
+      ']);',
       '',
     ].join('\n'),
   );
