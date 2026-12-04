@@ -14,6 +14,7 @@ import {
   type EditorCore,
 } from './core';
 import type { Translate } from './i18n';
+import { blockWidth } from './format/rules';
 import { PICKER_FALLBACK_COLOR } from './palette';
 import { iconMarkup } from './icons';
 
@@ -848,10 +849,20 @@ export function setupTables(core: EditorCore) {
   /* Largura das colunas e altura das linhas ------------------------------ */
   const EDGE = 6;
   const MIN_ROW = 44;
+  /** Menor altura de linha aceita no formato. */
+  const MIN_TABLE_ROW = 24;
   type Border = { kind: 'col'; table: HTMLTableElement; index: number } | { kind: 'row'; row: HTMLTableRowElement };
   let resize:
     | { kind: 'col'; table: HTMLTableElement; index: number; x: number; widths: number[]; total: number; changed: boolean }
     | { kind: 'row'; row: HTMLTableRowElement; y: number; height: number; changed: boolean }
+    | {
+        kind: 'table';
+        block: HTMLElement;
+        table: HTMLTableElement;
+        space: number;
+        heights: number[];
+        changed: boolean;
+      }
     | null = null;
 
   /** Borda de coluna (entre duas colunas) ou de linha sob o ponteiro, se houver. */
@@ -922,6 +933,32 @@ export function setupTables(core: EditorCore) {
     'pointerdown',
     (event) => {
       if (event.button !== 0) return;
+      // Alça do canto: largura e altura da tabela inteira.
+      const corner = elementOf(event.target as Node)?.closest<HTMLElement>('[data-table-resize]');
+      const cornerBlock = corner?.closest<HTMLElement>('.table-block');
+      const cornerTable = cornerBlock?.querySelector('table');
+      if (corner && cornerBlock && cornerTable) {
+        event.preventDefault();
+        event.stopPropagation();
+        core.beforeChange();
+        if (event.detail >= 2) {
+          setTableWidth(cornerBlock, null);
+          Array.from(cornerTable.rows).forEach((row) => row.style.removeProperty('height'));
+          core.commit();
+          layout();
+          return;
+        }
+        resize = {
+          kind: 'table',
+          block: cornerBlock,
+          table: cornerTable,
+          space: cornerBlock.parentElement?.getBoundingClientRect().width ?? 0,
+          heights: Array.from(cornerTable.rows, (row) => row.getBoundingClientRect().height),
+          changed: false,
+        };
+        editor.classList.add('is-resizing');
+        return;
+      }
       const border = borderAt(event);
       if (!border) return;
       event.preventDefault();
@@ -966,7 +1003,21 @@ export function setupTables(core: EditorCore) {
     (event) => {
       if (!resize) return;
       event.preventDefault();
-      if (resize.kind === 'row') {
+      if (resize.kind === 'table') {
+        const { block, table, space, heights } = resize;
+        const box = block.getBoundingClientRect();
+        if (space) setTableWidth(block, Math.max(10, Math.min(100, ((event.clientX - box.left) / space) * 100)));
+        // A altura nova se divide entre as linhas na mesma proporção de antes.
+        const total = heights.reduce((sum, height) => sum + height, 0);
+        const wanted = event.clientY - table.getBoundingClientRect().top;
+        if (total > 0 && wanted > 0) {
+          const factor = wanted / total;
+          Array.from(table.rows).forEach((row, index) => {
+            const height = Math.round(Math.min(800, Math.max(MIN_TABLE_ROW, (heights[index] ?? 0) * factor)));
+            row.style.height = `${height}px`;
+          });
+        }
+      } else if (resize.kind === 'row') {
         const height = Math.round(Math.min(800, Math.max(MIN_ROW, resize.height + event.clientY - resize.y)));
         resize.row.style.height = `${height}px`;
       } else {
@@ -1025,6 +1076,30 @@ export function tableBlock(t: Translate): HTMLDivElement {
   const scroll = node('div', { class: 'table-scroll' });
   const table = node('table', { 'aria-label': t('Tabela do documento') });
   scroll.append(table);
-  wrapper.append(scroll);
+  // Alça do canto: arraste para mudar a largura e a altura (clique duplo volta ao automático).
+  const corner = node('span', {
+    class: 'table-resize',
+    'data-editor-ui': '',
+    'data-table-resize': '',
+    role: 'separator',
+    'aria-label': t('Arraste para mudar a largura e a altura da tabela'),
+    'data-tooltip': t('Arraste para mudar o tamanho da tabela'),
+  });
+  wrapper.append(scroll, corner);
   return wrapper;
+}
+
+/**
+ * Largura da tabela inteira em % (10 a 100; extensão do formato, `table[data-width]`).
+ * null volta à largura total.
+ */
+export function setTableWidth(block: HTMLElement, width: number | null) {
+  const value = blockWidth(width);
+  if (value) {
+    block.dataset['width'] = String(value);
+    block.style.setProperty('--table-width', `${value}%`);
+  } else {
+    delete block.dataset['width'];
+    block.style.removeProperty('--table-width');
+  }
 }
