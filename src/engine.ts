@@ -1,4 +1,12 @@
-import { codeCard, ensureEditableEdges, foldBlock, parseCodeMarkdown, setFoldOpen, type BlockContext } from './blocks';
+import {
+  codeCard,
+  ensureEditableEdges,
+  foldBlock,
+  parseCodeMarkdown,
+  setCodeCopyState,
+  setFoldOpen,
+  type BlockContext,
+} from './blocks';
 import { setupCodeDialog } from './codeDialog';
 import { FloatingColorPicker } from './colorPicker';
 import { setupContextMenu } from './contextMenu';
@@ -106,7 +114,7 @@ export interface ForumEditorController {
 
 const BLOCK_TAGS = new Set(['P', 'DIV', 'SECTION', 'BLOCKQUOTE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'LI', 'PRE', 'TABLE', 'FIGURE']);
 const TEXT_EXCLUDED = '.toc-block,.fold-toggle,.fold-delete,.task-check,.code-bar,[data-editor-ui],script,style';
-const TRANSIENT_CLASSES = ['table-focus', 'table-range', 'table-drop', 'is-selected', 'is-dragging'];
+const TRANSIENT_CLASSES = ['table-focus', 'table-range', 'table-drop', 'is-selected', 'is-dragging', 'is-resizing', 'is-revealed'];
 
 /** Texto visível do documento, para contar palavras e caracteres. */
 function documentText(root: HTMLElement): string {
@@ -1064,6 +1072,8 @@ export function createForumDocumentEditor(host: HTMLElement, options: ForumEdito
     'click',
     () => {
       closeMenus();
+      // Com uma imagem selecionada, o spoiler vale para a imagem.
+      if (media.toggleSelectedSpoiler()) return;
       restore();
       beforeChange();
       toggleSpoiler(editor, t);
@@ -1326,9 +1336,14 @@ export function createForumDocumentEditor(host: HTMLElement, options: ForumEdito
       const code = card.querySelector('pre')?.textContent ?? '';
       if (action === 'edit') core.requestCode(code, card);
       else if (action === 'copy') {
-        void copyText(root, signal, code).then((copied) =>
-          announce(copied ? t('Código copiado.') : t('A cópia foi bloqueada pelo navegador. Use Ctrl+C ou Ctrl+X.')),
-        );
+        const copyButton = target.closest<HTMLElement>('[data-code-action]');
+        void copyText(root, signal, code).then((copied) => {
+          announce(copied ? t('Código copiado.') : t('A cópia foi bloqueada pelo navegador. Use Ctrl+C ou Ctrl+X.'));
+          if (!copied || !copyButton) return;
+          // Como no chat: "Copiado!" com o ícone de confirmação por 2 segundos.
+          setCodeCopyState(t, copyButton, true);
+          window.setTimeout(() => setCodeCopyState(t, copyButton, false), 2000);
+        });
       } else if (action === 'delete') {
         beforeChange();
         removeBlock(editor, card, ensureEditableEdges);
@@ -1370,7 +1385,14 @@ export function createForumDocumentEditor(host: HTMLElement, options: ForumEdito
   document.addEventListener(
     'selectionchange',
     () => {
-      if (!currentRange()) return;
+      // O spoiler onde está o cursor fica à mostra para quem escreve.
+      const range = currentRange();
+      const inside = range ? elementOf(range.startContainer)?.closest('[data-spoiler="true"]') : null;
+      editor.querySelectorAll('.is-revealed').forEach((element) => {
+        if (element !== inside) element.classList.remove('is-revealed');
+      });
+      inside?.classList.add('is-revealed');
+      if (!range) return;
       remember();
       syncToolbar();
     },

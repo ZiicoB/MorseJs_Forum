@@ -1,41 +1,87 @@
+import { CODE_THEMES, codeLanguages, isCodeTheme, normalizeCodeLanguage } from './codeHighlighter';
 import { closeDialog, node, showDialog, type EditorCore } from './core';
-import { DEFAULT_CODE_THEME, SAFE_CODE_OPTION } from './format/rules';
-
-const LANGUAGES = ['text', 'javascript', 'typescript', 'html', 'css', 'json', 'python', 'java', 'csharp', 'cpp', 'go', 'rust', 'php', 'sql', 'bash'];
+import { DEFAULT_CODE_THEME } from './format/rules';
+import { iconMarkup } from './icons';
 
 /**
- * Janela de código embutida, usada quando o app não passa `onRequestCode`: linguagem
- * e texto. Devolve o mesmo formato da janela do TottemCamp ("```linguagem\ncódigo\n```").
+ * Janela "Inserir Bloco de Código", igual à do chat do TottemCamp: linguagem de
+ * programação, tema visual (Shiki) e o código. Usada quando o app não passa
+ * `onRequestCode`. Devolve o mesmo formato da janela do chat: "```linguagem\ncódigo\n```",
+ * ou "```linguagem:tema\n…" quando o tema não é o padrão.
+ *
+ * Teclas: Tab escreve dois espaços, Ctrl+Enter (⌘+Enter) insere e Esc fecha.
  */
 export function setupCodeDialog(core: EditorCore, submit: (markdown: string) => void, cancel: () => void) {
   const { root, signal, t } = core;
   const on = { signal };
-  const dialog = node('dialog', { class: 'forum-doc__dialog forum-doc__code-dialog', 'aria-label': t('Bloco de código') });
+  const id = crypto.randomUUID();
+  const dialog = node('dialog', {
+    class: 'forum-doc__dialog forum-doc__code-dialog',
+    'aria-labelledby': `forum-doc-code-title-${id}`,
+  });
   const form = node('form');
-  const listId = `forum-doc-languages-${crypto.randomUUID()}`;
-  const language = node('input', { list: listId, spellcheck: 'false', autocomplete: 'off', maxlength: '64' });
-  const list = node('datalist', { id: listId });
-  for (const value of LANGUAGES) list.append(node('option', { value }));
-  const languageLabel = node('label', {}, t('Linguagem'));
-  languageLabel.append(language, list);
-  const code = node('textarea', { rows: '10', spellcheck: 'false', required: '' });
-  const codeLabel = node('label', {}, t('Código'));
-  codeLabel.append(code);
-  const error = node('p', { class: 'forum-doc__error', role: 'alert' });
+
+  const header = node('header', { class: 'forum-doc__code-head' });
+  const title = node('span', { class: 'forum-doc__code-title' });
+  title.innerHTML = iconMarkup('code');
+  title.append(node('h2', { id: `forum-doc-code-title-${id}` }, t('Inserir Bloco de Código')));
+  const closeButton = node('button', { type: 'button', class: 'forum-doc__code-close', 'aria-label': t('Fechar') });
+  closeButton.innerHTML = iconMarkup('close');
+  header.append(title, closeButton);
+
+  const language = node('select', { id: `forum-doc-code-language-${id}` });
+  for (const option of codeLanguages(t)) language.append(node('option', { value: option.id }, option.name));
+  const theme = node('select', { id: `forum-doc-code-theme-${id}` });
+  for (const option of CODE_THEMES) theme.append(node('option', { value: option.id }, option.name));
+  const field = (control: HTMLElement, text: string, grow = false) => {
+    const wrap = node('div', {
+      class: grow ? 'forum-doc__code-field forum-doc__code-field--grow' : 'forum-doc__code-field',
+    });
+    wrap.append(node('label', { for: control.id, class: 'forum-doc__code-label' }, text), control);
+    return wrap;
+  };
+  const row = node('div', { class: 'forum-doc__code-row' });
+  row.append(field(language, t('Linguagem de Programação')), field(theme, t('Tema Visual (Shiki)')));
+
+  const code = node('textarea', {
+    id: `forum-doc-code-text-${id}`,
+    placeholder: t('Cole ou digite seu código aqui...'),
+    spellcheck: 'false',
+  });
+
   const actions = node('div', { class: 'forum-doc__dialog-actions' });
   const cancelButton = node('button', { type: 'button' }, t('Cancelar'));
-  actions.append(cancelButton, node('button', { type: 'submit', class: 'forum-doc__primary' }, t('Inserir')));
-  form.append(node('h2', {}, t('Bloco de código')), languageLabel, codeLabel, error, actions);
+  const confirmButton = node('button', { type: 'submit', class: 'forum-doc__primary' }, t('Inserir Código'));
+  actions.append(cancelButton, confirmButton);
+
+  const body = node('div', { class: 'forum-doc__code-body' });
+  body.append(row, field(code, t('Código ou Texto'), true));
+  form.append(header, body, actions);
   dialog.append(form);
   root.append(dialog);
 
-  let theme = DEFAULT_CODE_THEME;
+  // Como no chat: um bloco novo abre com a linguagem e o tema da última vez.
+  let lastLanguage = 'javascript';
+  let lastTheme = DEFAULT_CODE_THEME;
+
+  const syncConfirm = () => {
+    confirmButton.disabled = !code.value.trim();
+  };
+  /** Um bloco antigo com linguagem fora da lista ganha a opção dela, para não trocá-la. */
+  const selectLanguage = (value: string) => {
+    const normalized = normalizeCodeLanguage(value);
+    language.querySelector('[data-extra]')?.remove();
+    if (![...language.options].some((option) => option.value === normalized)) {
+      language.append(node('option', { value: normalized, 'data-extra': '' }, normalized.toUpperCase()));
+    }
+    language.value = normalized;
+  };
 
   function open(seed: string, existing: { language: string; theme: string } | null) {
-    language.value = existing?.language ?? 'text';
-    theme = existing?.theme ?? DEFAULT_CODE_THEME;
+    selectLanguage(existing?.language ?? lastLanguage);
+    theme.value = existing && isCodeTheme(existing.theme) ? existing.theme : lastTheme;
     code.value = seed;
-    error.textContent = '';
+    syncConfirm();
     showDialog(dialog);
     code.focus();
   }
@@ -44,6 +90,7 @@ export function setupCodeDialog(core: EditorCore, submit: (markdown: string) => 
     cancel();
   };
   cancelButton.addEventListener('click', close, on);
+  closeButton.addEventListener('click', close, on);
   dialog.addEventListener(
     'cancel',
     (event) => {
@@ -52,10 +99,16 @@ export function setupCodeDialog(core: EditorCore, submit: (markdown: string) => 
     },
     on,
   );
+  code.addEventListener('input', syncConfirm, on);
   code.addEventListener(
     'keydown',
     (event) => {
-      // Tab escreve recuo dentro do código; Esc continua fechando a janela.
+      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        form.requestSubmit();
+        return;
+      }
+      // Tab escreve recuo dentro do código; Shift+Tab e Esc continuam saindo.
       if (event.key !== 'Tab' || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return;
       event.preventDefault();
       code.setRangeText('  ', code.selectionStart, code.selectionEnd, 'end');
@@ -66,18 +119,13 @@ export function setupCodeDialog(core: EditorCore, submit: (markdown: string) => 
     'submit',
     (event) => {
       event.preventDefault();
-      const name = language.value.trim().toLowerCase() || 'text';
-      if (!SAFE_CODE_OPTION.test(name)) {
-        error.textContent = t('Use só letras, números, +, - ou _ no nome da linguagem.');
-        return;
-      }
-      if (!code.value.trim()) {
-        error.textContent = t('Escreva o código.');
-        return;
-      }
+      const text = code.value.replace(/\r\n?/g, '\n').trim();
+      if (!text) return;
+      lastLanguage = language.value;
+      lastTheme = theme.value;
       closeDialog(dialog);
-      const header = theme === DEFAULT_CODE_THEME ? name : `${name}:${theme}`;
-      submit('```' + header + '\n' + code.value.replace(/\r\n?/g, '\n') + '\n```');
+      const head = theme.value === DEFAULT_CODE_THEME ? language.value : `${language.value}:${theme.value}`;
+      submit('```' + head + '\n' + text + '\n```');
     },
     on,
   );

@@ -12,7 +12,7 @@ const STORAGE = 'morsejs-forum:rascunho';
 const THEME = 'morsejs-forum:tema';
 const SAMPLE_IMAGE = new URL('/morsejs.png', location.href).href;
 
-type PageMode = 'default' | 'abnt' | 'full';
+type PageMode = 'default' | 'full';
 interface Draft {
   title: string;
   value: string;
@@ -43,7 +43,7 @@ function readDraft(): Draft {
     return {
       title: typeof data['title'] === 'string' ? data['title'] : '',
       value: typeof data['value'] === 'string' ? data['value'] : '',
-      mode: mode === 'abnt' || mode === 'full' ? mode : 'default',
+      mode: mode === 'full' ? mode : 'default',
     };
   } catch {
     return empty;
@@ -74,22 +74,66 @@ function saveDraft() {
   }, 400);
 }
 
-/* Imagens de exemplo ------------------------------------------------------ */
+/* Imagens ------------------------------------------------------------------ */
 // No app, o servidor baixa a imagem, analisa e guarda uma cópia; o editor só recebe o id.
-// Aqui todo link vira a imagem de exemplo e a marcação fica num endereço local (blob:).
+// Aqui a demonstração confere se o link abre como imagem e guarda, neste navegador, o link
+// de cada id para mostrar a imagem original. A marcação fica num endereço local (blob:),
+// que some ao recarregar a página; aí volta a imagem de exemplo.
+const MEDIA = 'morsejs-forum:midias';
+const links = readLinks();
 const images = new Map<string, string>();
-const mediaUrl = (id: string) => images.get(id) ?? SAMPLE_IMAGE;
+const mediaUrl = (id: string) => images.get(id) ?? links.get(id) ?? SAMPLE_IMAGE;
+
+function readLinks(): Map<string, string> {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(MEDIA) ?? 'null');
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return new Map();
+    return new Map(
+      Object.entries(raw as Record<string, unknown>).filter(
+        (entry): entry is [string, string] => typeof entry[1] === 'string' && /^https?:\/\//.test(entry[1]),
+      ),
+    );
+  } catch {
+    return new Map();
+  }
+}
+
+function saveLinks() {
+  try {
+    localStorage.setItem(MEDIA, JSON.stringify(Object.fromEntries(links)));
+  } catch {
+    /* Sem espaço no navegador: a imagem aparece como a de exemplo depois de recarregar. */
+  }
+}
 
 function prepareMedia(url: string, signal: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
-    const timer = window.setTimeout(() => {
-      if (/erro/i.test(url)) reject(new Error('A imagem não pôde ser analisada. Tente outro link.'));
-      else resolve(crypto.randomUUID());
-    }, 1000);
-    signal.addEventListener('abort', () => {
+    const probe = new Image();
+    const finish = () => {
       clearTimeout(timer);
+      probe.onload = probe.onerror = null;
+      probe.src = '';
+    };
+    const timer = window.setTimeout(() => {
+      finish();
+      reject(new Error('A imagem demorou demais para abrir. Tente outro link.'));
+    }, 15000);
+    probe.onload = () => {
+      finish();
+      const id = crypto.randomUUID();
+      links.set(id, url);
+      saveLinks();
+      resolve(id);
+    };
+    probe.onerror = () => {
+      finish();
+      reject(new Error('Esse link não abriu como imagem. Tente outro link.'));
+    };
+    signal.addEventListener('abort', () => {
+      finish();
       reject(new DOMException('Cancelado', 'AbortError'));
     });
+    probe.src = url;
   });
 }
 
@@ -181,12 +225,9 @@ themeButton.addEventListener('click', () => {
 });
 
 /* Modos de página ------------------------------------------------------------ */
-const printStyle = document.createElement('style');
-document.head.append(printStyle);
 function applyMode(mode: PageMode) {
   document.body.dataset['pageMode'] = mode;
   modeSelect.value = mode;
-  printStyle.textContent = mode === 'abnt' ? '@page { size: A4; margin: 30mm 20mm 20mm 30mm; }' : '';
 }
 applyMode(draft.mode);
 modeSelect.addEventListener('change', () => {
@@ -218,6 +259,16 @@ function readingHtml(serialized: string): string {
     image.alt = 'Imagem da publicação';
     figure.removeAttribute('data-card');
     figure.replaceChildren(image);
+    // Extensões do formato: largura, alinhamento e imagens lado a lado.
+    const width = figure.dataset['width'];
+    if (width) figure.style.width = `${width}%`;
+    const align = figure.dataset['align'];
+    if (align === 'center') figure.style.marginInline = 'auto';
+    if (align === 'right') figure.style.marginInlineStart = 'auto';
+    if (figure.dataset['row']) figure.classList.add('row');
+    figure.removeAttribute('data-width');
+    figure.removeAttribute('data-align');
+    figure.removeAttribute('data-row');
   });
   body.querySelectorAll<HTMLElement>('nav[data-toc]').forEach((nav) => {
     const config = parseTocConfig(nav.dataset['toc']);
@@ -245,6 +296,8 @@ function readingHtml(serialized: string): string {
     cell.removeAttribute('data-color');
   });
   body.querySelectorAll<HTMLTableElement>('table').forEach((table) => {
+    if (table.dataset['width']) table.style.width = `${table.dataset['width']}%`;
+    table.removeAttribute('data-width');
     Array.from(table.rows[0]?.cells ?? []).forEach((cell) => {
       if (cell.dataset['width']) cell.style.width = `${cell.dataset['width']}%`;
     });
@@ -263,7 +316,10 @@ pre { padding: 12px 14px; overflow: auto; background: #f3f3f6; border-radius: 8p
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 td, th { padding: 8px 10px; border: 1px solid #c9c9d2; vertical-align: top; text-align: left; }
 th { background: #7a52ff1f; }
-figure { margin: 16px 0; } figure img { max-width: 100%; border-radius: 8px; }
+figure { margin: 16px 0; overflow: hidden; border-radius: 8px; } figure img { display: block; width: 100%; }
+figure.row { display: inline-block; margin: 8px 8px 8px 0; vertical-align: top; }
+figure[data-spoiler] img { filter: blur(18px); transition: filter .2s; }
+figure[data-spoiler]:hover img { filter: none; }
 details { margin: 14px 0; border: 1px solid #d5d5de; border-radius: 8px; }
 details > summary { padding: 8px 12px; font-weight: 600; background: #f3f3f6; cursor: pointer; }
 details > div { padding: 10px 14px; }

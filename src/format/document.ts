@@ -9,9 +9,19 @@
  * O editor desenha blocos com controles próprios (botões de recolher, alças de
  * tabela, barra do código); a gravação lê esse desenho e guarda só o conteúdo.
  */
-import { codeCard, ensureEditableEdges, foldBlock, mediaCard, wrapLooseText, type BlockContext } from '../blocks';
+import {
+  codeCard,
+  ensureEditableEdges,
+  foldBlock,
+  linkCard,
+  mediaCard,
+  mediaRow,
+  normalizeMediaRows,
+  wrapLooseText,
+  type BlockContext,
+} from '../blocks';
 import { defaultTranslate, type Translate } from '../i18n';
-import { tableBlock } from '../tables';
+import { setTableWidth, tableBlock } from '../tables';
 import { taskCheckbox } from '../tasks';
 import { emptyParagraph } from '../core';
 import {
@@ -23,8 +33,11 @@ import {
   SAFE_COLOR,
   SAFE_ID,
   SPOILER_TYPES,
+  blockWidth,
   columnWidth,
   escapeDocumentHtml,
+  linkKind,
+  mediaAlignment,
   normalizeAlignment,
   normalizeDocumentColor,
   parseTocConfig,
@@ -63,6 +76,29 @@ function codeAttributes(element: HTMLElement): string {
       return value && SAFE_CODE_OPTION.test(value) ? ` data-${key}="${value}"` : '';
     })
     .join('');
+}
+
+/**
+ * Atributos de uma imagem gravada, sempre nesta ordem: data-card, data-width, data-align,
+ * data-row, data-spoiler e data-spoiler-type. Todos menos data-card são extensões do
+ * formato (veja o README).
+ */
+function figureHtml(
+  id: string,
+  width: number | null,
+  align: string | null,
+  row: string | null,
+  spoiler: string | null,
+): string {
+  return `<figure data-card="${id}"${width ? ` data-width="${width}"` : ''}${align ? ` data-align="${align}"` : ''}${
+    row ? ` data-row="${row}"` : ''
+  }${spoiler ? ` data-spoiler="true" data-spoiler-type="${spoiler}"` : ''}></figure>`;
+}
+
+function spoilerType(element: HTMLElement): string | null {
+  if (element.dataset['spoiler'] !== 'true') return null;
+  const type = element.dataset['spoilerType'] ?? '';
+  return SPOILER_TYPES.has(type) ? type : 'spoiler';
 }
 
 class DocumentWriter {
@@ -136,7 +172,25 @@ class DocumentWriter {
       const id = node.dataset['card'];
       if (!id || !SAFE_CARD_ID.test(id)) return '';
       this.formatted = true;
-      return `<figure data-card="${id}"></figure>`;
+      // A linha vale só com duas ou mais imagens; a primeira dita o alinhamento.
+      const row = node.parentElement?.closest<HTMLElement>('.media-row');
+      const rowId =
+        row && row.querySelectorAll(':scope > .media-card').length > 1 && SAFE_CARD_ID.test(row.dataset['row'] ?? '')
+          ? (row.dataset['row'] ?? null)
+          : null;
+      const align = mediaAlignment(
+        (rowId ? row?.querySelector<HTMLElement>(':scope > .media-card')?.dataset['mediaAlign'] : undefined) ??
+          node.dataset['mediaAlign'] ??
+          node.dataset['align'],
+      );
+      return figureHtml(id, blockWidth(node.dataset['width']), align, rowId, spoilerType(node));
+    }
+    if (node.classList.contains('link-card')) {
+      const href = safeDocumentHref(node.dataset['href']);
+      if (!href) return '';
+      this.formatted = true;
+      const safe = escapeDocumentHtml(href);
+      return `<p><a href="${safe}">${safe}</a></p>`;
     }
     if (node.classList.contains('fold')) {
       this.formatted = true;
@@ -166,7 +220,8 @@ class DocumentWriter {
         const height = rowHeight(row.dataset['height'] ?? row.style.height);
         return `<tr${height ? ` data-height="${height}"` : ''}>${cells}</tr>`;
       }).join('');
-      return `<table><tbody>${rows}</tbody></table>`;
+      const width = blockWidth(node.dataset['width'] ?? table.dataset['width']);
+      return `<table${width ? ` data-width="${width}"` : ''}><tbody>${rows}</tbody></table>`;
     }
     if (node.classList.contains('toc-block') || (tag === 'nav' && node.dataset['toc'])) {
       const config = parseTocConfig(node.dataset['toc']);
@@ -357,7 +412,14 @@ export function sanitizeDocumentHtml(html: string, document = true): string {
     }
     if (tag === 'figure') {
       const id = node.dataset['card'];
-      return document && id && SAFE_CARD_ID.test(id) ? `<figure data-card="${id}"></figure>` : '';
+      if (!document || !id || !SAFE_CARD_ID.test(id)) return '';
+      // data-row só vale entre figuras vizinhas com o mesmo valor.
+      const row = node.dataset['row'] ?? '';
+      const sameRow = (other: Element | null) =>
+        other instanceof HTMLElement && other.tagName === 'FIGURE' && other.dataset['row'] === row;
+      const rowId =
+        SAFE_CARD_ID.test(row) && (sameRow(node.previousElementSibling) || sameRow(node.nextElementSibling)) ? row : null;
+      return figureHtml(id, blockWidth(node.dataset['width']), mediaAlignment(node.dataset['align']), rowId, spoilerType(node));
     }
     if (!document) {
       if (tag === 'sup' || tag === 'sub') return inner;
@@ -384,7 +446,8 @@ export function sanitizeDocumentHtml(html: string, document = true): string {
     if (['table', 'tbody', 'tr'].includes(tag)) {
       if (tag === 'tr' && !insideTable) return inner;
       const height = tag === 'tr' ? rowHeight(node.dataset['height']) : null;
-      return `<${tag}${height ? ` data-height="${height}"` : ''}>${inner}</${tag}>`;
+      const width = tag === 'table' ? blockWidth(node.dataset['width']) : null;
+      return `<${tag}${height ? ` data-height="${height}"` : ''}${width ? ` data-width="${width}"` : ''}>${inner}</${tag}>`;
     }
     if (tag === 'td' || tag === 'th') {
       if (!insideTable) return inner;
@@ -445,8 +508,41 @@ export function hydrateDocument(editor: HTMLElement, options: HydrateOptions = {
   editor.querySelectorAll<HTMLElement>('figure').forEach((figure) => {
     if (figure.classList.contains('media-card')) return;
     const id = figure.dataset['card'];
-    if (id && SAFE_CARD_ID.test(id)) figure.replaceWith(mediaCard(context, id));
-    else figure.remove();
+    if (!id || !SAFE_CARD_ID.test(id)) {
+      figure.remove();
+      return;
+    }
+    const card = mediaCard(context, id, {
+      width: blockWidth(figure.dataset['width']),
+      align: mediaAlignment(figure.dataset['align']),
+      spoiler: spoilerType(figure),
+    });
+    // Figuras vizinhas com o mesmo data-row ficam lado a lado.
+    const row = figure.dataset['row'];
+    const previous = figure.previousElementSibling;
+    if (row && SAFE_CARD_ID.test(row)) {
+      if (previous instanceof HTMLElement && previous.matches('.media-row') && previous.dataset['row'] === row) {
+        previous.append(card);
+        figure.remove();
+        return;
+      }
+      const wrapper = mediaRow(row);
+      figure.replaceWith(wrapper);
+      wrapper.append(card);
+      return;
+    }
+    figure.replaceWith(card);
+  });
+  normalizeMediaRows(editor);
+  // Um parágrafo que é só um link de vídeo ou arquivo (texto igual ao endereço) vira cartão.
+  editor.querySelectorAll<HTMLParagraphElement>('p').forEach((paragraph) => {
+    if (paragraph.closest('td, th, li, blockquote, summary') || paragraph.hasAttribute('data-align')) return;
+    const anchor = paragraph.firstChild;
+    if (paragraph.childNodes.length !== 1 || !(anchor instanceof HTMLAnchorElement)) return;
+    const href = safeDocumentHref(anchor.getAttribute('href'));
+    const kind = href ? linkKind(href) : null;
+    if (!href || !kind || anchor.textContent !== href || anchor.children.length) return;
+    paragraph.replaceWith(linkCard(context, href, kind));
   });
   editor.querySelectorAll('details').forEach((details) => {
     const { fold, title, body } = foldBlock(context, details.hasAttribute('open'));
@@ -461,6 +557,7 @@ export function hydrateDocument(editor: HTMLElement, options: HydrateOptions = {
     const block = tableBlock(t);
     const frame = block.querySelector('table');
     if (!frame) return;
+    setTableWidth(block, blockWidth(table.dataset['width']));
     frame.append(...Array.from(table.childNodes));
     table.replaceWith(block);
   });

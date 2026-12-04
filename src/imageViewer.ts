@@ -1,15 +1,18 @@
 import { mediaCard } from './blocks';
 import { closeDialog, copyText, node, showDialog, type EditorCore } from './core';
 import { iconMarkup, type ForumIconName } from './icons';
+import { blockWidth, mediaAlignment } from './format/rules';
 import { ANNOTATION_DEFAULT_COLOR } from './palette';
 
-type Tool = 'pen' | 'line' | 'arrow' | 'rect' | 'ellipse';
+type Shape = 'pen' | 'line' | 'arrow' | 'rect' | 'ellipse';
+/** A borracha apaga só a marcação tocada pelo ponteiro. */
+type Tool = Shape | 'eraser';
 interface Point {
   x: number;
   y: number;
 }
 interface Mark {
-  tool: Tool;
+  tool: Shape;
   color: string;
   size: number;
   points: Point[];
@@ -24,6 +27,55 @@ export interface ImageViewerOptions {
 }
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+/** Distância de um ponto a um segmento. */
+function segmentDistance(point: Point, a: Point, b: Point): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const length = dx * dx + dy * dy;
+  const step = length ? clamp(((point.x - a.x) * dx + (point.y - a.y) * dy) / length, 0, 1) : 0;
+  return Math.hypot(point.x - (a.x + step * dx), point.y - (a.y + step * dy));
+}
+
+/** Diz se o ponto toca o traço da marcação (com uma folga de `reach`). */
+export function markHit(mark: Mark, point: Point, reach: number): boolean {
+  const first = mark.points[0];
+  const last = mark.points.at(-1);
+  if (!first || !last) return false;
+  const near = reach + mark.size / 2;
+  if (mark.tool === 'pen') {
+    if (mark.points.length === 1) return Math.hypot(point.x - first.x, point.y - first.y) <= near;
+    return mark.points.slice(1).some((current, index) => {
+      const previous = mark.points[index];
+      return previous ? segmentDistance(point, previous, current) <= near : false;
+    });
+  }
+  if (mark.tool === 'line' || mark.tool === 'arrow') return segmentDistance(point, first, last) <= near;
+  const left = Math.min(first.x, last.x);
+  const right = Math.max(first.x, last.x);
+  const top = Math.min(first.y, last.y);
+  const bottom = Math.max(first.y, last.y);
+  if (mark.tool === 'rect') {
+    const corners: Point[] = [
+      { x: left, y: top },
+      { x: right, y: top },
+      { x: right, y: bottom },
+      { x: left, y: bottom },
+    ];
+    return corners.some((corner, index) => {
+      const next = corners[(index + 1) % 4];
+      return next ? segmentDistance(point, corner, next) <= near : false;
+    });
+  }
+  // Elipse: distância aproximada até o contorno.
+  const rx = (right - left) / 2;
+  const ry = (bottom - top) / 2;
+  if (rx < 1 || ry < 1) return segmentDistance(point, first, last) <= near;
+  const cx = left + rx;
+  const cy = top + ry;
+  const scale = Math.hypot((point.x - cx) / rx, (point.y - cy) / ry);
+  return Math.abs(scale - 1) * Math.min(rx, ry) <= near;
+}
 
 /**
  * Visualizador de imagem (porte do image-viewer.js do MorseJs): zoom, deslocar,
@@ -71,6 +123,7 @@ export function setupImageViewer(core: EditorCore, options: ImageViewerOptions) 
     ['arrow', t('Seta'), 'arrow'],
     ['rect', t('Retângulo'), 'rect'],
     ['ellipse', t('Elipse'), 'ellipse'],
+    ['eraser', t('Borracha: apaga a marcação em que você clicar'), 'erase'],
   ];
   for (const [tool, label, icon] of toolLabels) tools.append(iconButton(label, icon, { 'data-tool': tool, 'aria-pressed': 'false' }));
   const swatches = node('span', { class: 'forum-doc__viewer-swatches' });
@@ -82,8 +135,7 @@ export function setupImageViewer(core: EditorCore, options: ImageViewerOptions) 
   const sizeInput = node('input', { type: 'range', min: '2', max: '20', step: '1', value: '4', 'aria-label': t('Espessura da marcação') });
   const undoButton = iconButton(t('Desfazer marcação'), 'undo');
   const redoButton = iconButton(t('Refazer marcação'), 'redo');
-  const clearButton = iconButton(t('Apagar marcação'), 'erase');
-  tools.append(swatches, sizeInput, undoButton, redoButton, clearButton);
+  tools.append(swatches, sizeInput, undoButton, redoButton);
 
   const footer = node('div', { class: 'forum-doc__viewer-foot' });
   const status = node('p', { class: 'forum-doc__viewer-status', role: 'status' });
@@ -102,12 +154,18 @@ export function setupImageViewer(core: EditorCore, options: ImageViewerOptions) 
   let base = 1;
   let zoom = 1;
   let pan = { x: 0, y: 0 };
-  let gesture: { kind: 'pan'; x: number; y: number; pan: Point } | { kind: 'draw'; mark: Mark } | null = null;
+  let gesture:
+    | { kind: 'pan'; x: number; y: number; pan: Point }
+    | { kind: 'draw'; mark: Mark }
+    | { kind: 'erase'; before: Mark[] }
+    | null = null;
   let marking = false;
   let tool: Tool = 'pen';
   let color = ANNOTATION_DEFAULT_COLOR;
   let marks: Mark[] = [];
-  let undone: Mark[] = [];
+  /** Estados anteriores e desfeitos (cada um é a lista inteira de marcações). */
+  let past: Mark[][] = [];
+  let future: Mark[][] = [];
   let saving: AbortController | null = null;
 
   function updateTransform() {
@@ -182,9 +240,8 @@ export function setupImageViewer(core: EditorCore, options: ImageViewerOptions) 
     context.clearRect(0, 0, canvas.width, canvas.height);
     for (const mark of marks) drawMark(context, mark);
     if (gesture?.kind === 'draw') drawMark(context, gesture.mark);
-    undoButton.disabled = !marks.length;
-    redoButton.disabled = !undone.length;
-    clearButton.disabled = !marks.length;
+    undoButton.disabled = !past.length;
+    redoButton.disabled = !future.length;
     save.disabled = !marks.length || Boolean(saving);
   }
   function setTool(value: Tool) {
@@ -192,6 +249,7 @@ export function setupImageViewer(core: EditorCore, options: ImageViewerOptions) 
     tools.querySelectorAll<HTMLElement>('[data-tool]').forEach((button) =>
       button.setAttribute('aria-pressed', String(button.dataset['tool'] === value)),
     );
+    viewport.classList.toggle('is-erasing', marking && value === 'eraser');
   }
   function setColor(value: string) {
     color = value;
@@ -205,6 +263,7 @@ export function setupImageViewer(core: EditorCore, options: ImageViewerOptions) 
     tools.hidden = !marking;
     save.hidden = !marking;
     viewport.classList.toggle('is-marking', marking);
+    viewport.classList.toggle('is-erasing', marking && tool === 'eraser');
     render();
   }
   function imagePoint(event: PointerEvent): Point {
@@ -231,6 +290,11 @@ export function setupImageViewer(core: EditorCore, options: ImageViewerOptions) 
         return;
       }
       const point = imagePoint(event);
+      if (tool === 'eraser') {
+        gesture = { kind: 'erase', before: marks };
+        erase(point);
+        return;
+      }
       gesture = { kind: 'draw', mark: { tool, color, size: Number(sizeInput.value), points: [point, point] } };
       render();
     },
@@ -246,16 +310,32 @@ export function setupImageViewer(core: EditorCore, options: ImageViewerOptions) 
         return;
       }
       const point = imagePoint(event);
+      if (gesture.kind === 'erase') {
+        erase(point);
+        return;
+      }
       if (gesture.mark.tool === 'pen') gesture.mark.points.push(point);
       else gesture.mark.points[1] = point;
       render();
     },
     on,
   );
+  /** Apaga as marcações sob o ponteiro (a folga acompanha o zoom). */
+  function erase(point: Point) {
+    const reach = 6 / (base * zoom);
+    const kept = marks.filter((mark) => !markHit(mark, point, reach));
+    if (kept.length === marks.length) return;
+    marks = kept;
+    render();
+  }
   const finishGesture = () => {
     if (gesture?.kind === 'draw') {
-      marks.push(gesture.mark);
-      undone = [];
+      past.push(marks);
+      marks = [...marks, gesture.mark];
+      future = [];
+    } else if (gesture?.kind === 'erase' && gesture.before !== marks) {
+      past.push(gesture.before);
+      future = [];
     }
     gesture = null;
     render();
@@ -299,8 +379,10 @@ export function setupImageViewer(core: EditorCore, options: ImageViewerOptions) 
   undoButton.addEventListener(
     'click',
     () => {
-      const mark = marks.pop();
-      if (mark) undone.push(mark);
+      const previous = past.pop();
+      if (!previous) return;
+      future.push(marks);
+      marks = previous;
       render();
     },
     on,
@@ -308,17 +390,10 @@ export function setupImageViewer(core: EditorCore, options: ImageViewerOptions) 
   redoButton.addEventListener(
     'click',
     () => {
-      const mark = undone.pop();
-      if (mark) marks.push(mark);
-      render();
-    },
-    on,
-  );
-  clearButton.addEventListener(
-    'click',
-    () => {
-      undone = [...marks].reverse();
-      marks = [];
+      const next = future.pop();
+      if (!next) return;
+      past.push(marks);
+      marks = next;
       render();
     },
     on,
@@ -367,7 +442,14 @@ export function setupImageViewer(core: EditorCore, options: ImageViewerOptions) 
           throw new Error(t('O id devolvido para a imagem não é válido.'));
         if (target.isConnected) {
           core.beforeChange();
-          target.replaceWith(mediaCard(core.blocks, id));
+          // A imagem nova mantém a largura, o alinhamento e o spoiler da anterior.
+          target.replaceWith(
+            mediaCard(core.blocks, id, {
+              width: blockWidth(target.dataset['width']),
+              align: mediaAlignment(target.dataset['mediaAlign']),
+              spoiler: target.dataset['spoiler'] === 'true' ? (target.dataset['spoilerType'] ?? 'spoiler') : null,
+            }),
+          );
           core.commit();
         }
         saving = null;
@@ -394,7 +476,8 @@ export function setupImageViewer(core: EditorCore, options: ImageViewerOptions) 
     canvas.width = width;
     canvas.height = height;
     marks = [];
-    undone = [];
+    past = [];
+    future = [];
     gesture = null;
     status.textContent = '';
     photo.src = image.src;

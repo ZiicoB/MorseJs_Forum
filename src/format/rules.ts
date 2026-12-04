@@ -42,6 +42,44 @@ export function rowHeight(value: string | null | undefined): number | null {
   return Number.isFinite(height) && height >= 24 && height <= 800 ? Math.round(height) : null;
 }
 
+/**
+ * Extensão do formato: largura de uma imagem (`figure[data-width]`) ou da tabela inteira
+ * (`table[data-width]`), em porcentagem de 10 a 100, arredondada a 0,1. 100 é o padrão e
+ * não é gravado, então volta null.
+ */
+export function blockWidth(value: string | number | null | undefined): number | null {
+  const width = typeof value === 'number' ? value : Number.parseFloat(value ?? '');
+  if (!Number.isFinite(width) || width < 10) return null;
+  const rounded = Math.round(Math.min(width, 100) * 10) / 10;
+  return rounded >= 100 ? null : rounded;
+}
+
+/** Extensão do formato: alinhamento de uma imagem (`figure[data-align]`); esquerda não é gravada. */
+export type MediaAlignment = 'center' | 'right';
+export function mediaAlignment(value: string | null | undefined): MediaAlignment | null {
+  return value === 'center' || value === 'right' ? value : null;
+}
+
+/** Tipo de um link que entra como cartão (vídeo ou arquivo), ou null para os outros. */
+export type LinkKind = 'video' | 'file';
+const VIDEO_FILE = /\.(mp4|webm|mov|m4v|ogv|mkv|avi)$/i;
+const DOCUMENT_FILE = /\.(pdf|zip|rar|7z|tar|gz|docx?|xlsx?|pptx?|odt|ods|odp|txt|csv|rtf|epub|mp3|wav|ogg|flac|m4a)$/i;
+export function linkKind(href: string): LinkKind | null {
+  let url: URL;
+  try {
+    url = new URL(href);
+  } catch {
+    return null;
+  }
+  const host = url.hostname.replace(/^www\.|^m\./, '');
+  if (host === 'youtu.be' || (host === 'youtube.com' && /^\/(watch|shorts|live)\b/.test(url.pathname)))
+    return 'video';
+  if (host === 'vimeo.com' && /^\/\d+/.test(url.pathname)) return 'video';
+  if (VIDEO_FILE.test(url.pathname)) return 'video';
+  if (DOCUMENT_FILE.test(url.pathname)) return 'file';
+  return null;
+}
+
 export function escapeDocumentHtml(value: string): string {
   return value
     .replaceAll('&', '&amp;')

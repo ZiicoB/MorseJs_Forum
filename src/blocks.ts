@@ -1,5 +1,14 @@
+import { codeLanguageName, highlightCode } from './codeHighlighter';
 import { emptyParagraph, node } from './core';
-import { DEFAULT_CODE_THEME, SAFE_CODE_OPTION } from './format/rules';
+import {
+  DEFAULT_CODE_THEME,
+  SAFE_CODE_OPTION,
+  SPOILER_TYPES,
+  blockWidth,
+  mediaAlignment,
+  type LinkKind,
+  type MediaAlignment,
+} from './format/rules';
 import type { Translate } from './i18n';
 import { iconMarkup } from './icons';
 
@@ -54,25 +63,52 @@ export function setFoldOpen(t: Translate, fold: HTMLElement, open: boolean) {
   toggle?.setAttribute('aria-label', open ? t('Recolher bloco') : t('Expandir bloco'));
 }
 
-/** Bloco de código do editor: o texto fica fixo e muda pela janela de código. */
+/** Rótulo e ícone do botão de copiar do bloco de código: "Copiar" ou "Copiado!". */
+export function setCodeCopyState(t: Translate, button: HTMLElement, copied: boolean) {
+  button.classList.toggle('is-copied', copied);
+  button.innerHTML = iconMarkup(copied ? 'check' : 'copy');
+  button.append(node('span', {}, copied ? t('Copiado!') : t('Copiar')));
+}
+
+/**
+ * Bloco de código do editor, com a mesma cara do bloco do chat: "Linguagem: X", copiar
+ * e o código realçado pelo Shiki. O texto fica fixo e muda pela janela de código.
+ *
+ * O `<pre>` de origem guarda o código e é o que a gravação lê; o realce é só exibição
+ * (`data-editor-ui`) e, enquanto não chega, o `<pre>` de origem fica à mostra.
+ */
 export function codeCard({ t }: BlockContext, language: string, theme: string, code: string): HTMLElement {
+  const name = codeLanguageName(t, language);
   const card = node('div', {
     class: 'code-card',
     contenteditable: 'false',
+    role: 'group',
+    'aria-label': t('Bloco de código {linguagem}', { linguagem: name }),
     'data-language': language,
     'data-theme': theme,
   });
   const bar = node('div', { class: 'code-bar', 'data-editor-ui': '' });
+  const label = node('span', { class: 'code-language' }, `${t('Linguagem:')} `);
+  label.append(node('strong', {}, name));
   const actions = node('span', { class: 'code-actions' });
+  const copy = node('button', { type: 'button', class: 'code-copy', 'data-code-action': 'copy', title: t('Copiar código') });
+  setCodeCopyState(t, copy, false);
   actions.append(
     node('button', { type: 'button', 'data-code-action': 'edit' }, t('Editar')),
-    node('button', { type: 'button', 'data-code-action': 'copy' }, t('Copiar')),
+    copy,
     node('button', { type: 'button', 'data-code-action': 'delete' }, t('Remover')),
   );
-  bar.append(node('strong', {}, language === 'text' ? t('Texto simples') : language), actions);
-  const pre = node('pre');
+  bar.append(label, actions);
+  const pre = node('pre', { class: 'code-source' });
   pre.append(node('code', {}, code));
-  card.append(bar, pre);
+  const view = node('div', { class: 'code-view', 'data-editor-ui': '' });
+  view.hidden = true;
+  card.append(bar, pre, view);
+  void highlightCode(code, language, theme).then((html) => {
+    view.innerHTML = html;
+    view.hidden = false;
+    pre.hidden = true;
+  });
   return card;
 }
 
@@ -81,7 +117,48 @@ export function codeCard({ t }: BlockContext, language: string, theme: string, c
  * de origem; a gravação guarda só o id. As ferramentas (arrastar, mover, remover) são
  * controles do editor e nunca são gravadas.
  */
-export function mediaCard({ t, mediaUrl }: BlockContext, id: string): HTMLElement {
+export interface MediaLayout {
+  /** Largura em % (10 a 100); null = tamanho natural. */
+  width?: number | null | undefined;
+  align?: MediaAlignment | null | undefined;
+  /** Tipo do conteúdo oculto; null = imagem à mostra. */
+  spoiler?: string | null | undefined;
+}
+
+/** Largura da imagem: guarda em data-width e aplica pela variável --media-width. */
+export function setMediaWidth(card: HTMLElement, width: number | null) {
+  const value = blockWidth(width);
+  if (value) {
+    card.dataset['width'] = String(value);
+    card.style.setProperty('--media-width', `${value}%`);
+  } else {
+    delete card.dataset['width'];
+    card.style.removeProperty('--media-width');
+  }
+}
+
+/** Alinhamento da imagem (numa linha de imagens, vale para a linha toda). */
+export function setMediaAlign(card: HTMLElement, align: MediaAlignment | null) {
+  if (align) card.dataset['mediaAlign'] = align;
+  else delete card.dataset['mediaAlign'];
+}
+
+export function setMediaSpoiler(t: Translate, card: HTMLElement, type: string | null) {
+  const button = card.querySelector<HTMLElement>('[data-media-action="spoiler"]');
+  if (type) {
+    card.dataset['spoiler'] = 'true';
+    card.dataset['spoilerType'] = SPOILER_TYPES.has(type) ? type : 'spoiler';
+  } else {
+    delete card.dataset['spoiler'];
+    delete card.dataset['spoilerType'];
+  }
+  const label = type ? t('Mostrar imagem') : t('Ocultar imagem (spoiler)');
+  button?.setAttribute('aria-label', label);
+  button?.setAttribute('data-tooltip', label);
+  button?.setAttribute('aria-pressed', String(Boolean(type)));
+}
+
+export function mediaCard({ t, mediaUrl }: BlockContext, id: string, layout: MediaLayout = {}): HTMLElement {
   const card = node('figure', {
     class: 'media-card',
     contenteditable: 'false',
@@ -105,11 +182,102 @@ export function mediaCard({ t, mediaUrl }: BlockContext, id: string): HTMLElemen
     tool({ class: 'media-grip', 'data-media-action': 'drag' }, t('Arrastar imagem'), iconMarkup('grip')),
     tool({ 'data-media-action': 'up' }, t('Mover para cima'), iconMarkup('up')),
     tool({ 'data-media-action': 'down' }, t('Mover para baixo'), iconMarkup('down')),
+    tool({ 'data-media-action': 'align' }, t('Alinhar imagem'), iconMarkup('center')),
+    tool({ 'data-media-action': 'spoiler' }, t('Ocultar imagem (spoiler)'), iconMarkup('spoiler')),
     tool({ 'data-media-action': 'view' }, t('Ampliar imagem'), iconMarkup('zoom')),
     tool({ 'data-media-action': 'delete' }, t('Remover imagem'), iconMarkup('close')),
   );
   const failed = node('span', { class: 'media-failed', 'data-editor-ui': '' }, t('Imagem indisponível.'));
-  card.append(image, tools, failed);
+  // Alças laterais para mudar a largura (clique duplo volta ao tamanho natural).
+  const handle = (side: 'left' | 'right') =>
+    node('span', {
+      class: `media-resize media-resize--${side}`,
+      'data-editor-ui': '',
+      'data-media-resize': side,
+      role: 'separator',
+      'aria-orientation': 'vertical',
+      'aria-label': t('Arraste para mudar a largura da imagem'),
+    });
+  const veil = node('span', { class: 'media-spoiler', 'data-editor-ui': '', 'aria-hidden': 'true' });
+  card.append(image, veil, tools, failed, handle('left'), handle('right'));
+  setMediaWidth(card, layout.width ?? null);
+  setMediaAlign(card, layout.align ?? null);
+  setMediaSpoiler(t, card, layout.spoiler ?? null);
+  return card;
+}
+
+/** Imagens lado a lado: uma linha que agrupa dois ou mais cartões vizinhos. */
+export function mediaRow(rowId: string = crypto.randomUUID()): HTMLElement {
+  return node('div', { class: 'media-row', contenteditable: 'false', 'data-row': rowId });
+}
+
+/**
+ * Arruma as linhas de imagens de um contêiner: linha com uma imagem só se desfaz, linha
+ * vazia some, e o alinhamento da primeira imagem vale para a linha toda.
+ */
+export function normalizeMediaRows(container: ParentNode) {
+  container.querySelectorAll<HTMLElement>('.media-row').forEach((row) => {
+    const cards = Array.from(row.children).filter((child): child is HTMLElement => child.matches('.media-card'));
+    Array.from(row.children).forEach((child) => {
+      if (!cards.includes(child as HTMLElement)) child.remove();
+    });
+    if (cards.length < 2) {
+      row.replaceWith(...cards);
+      return;
+    }
+    const align = mediaAlignment(cards[0]?.dataset['mediaAlign']);
+    if (align) row.dataset['mediaAlign'] = align;
+    else delete row.dataset['mediaAlign'];
+    cards.forEach((card) => setMediaAlign(card, align));
+  });
+}
+
+/** Rótulo de um link de vídeo ou arquivo: o serviço ou o nome do arquivo, e o site. */
+function linkLabel(t: Translate, url: URL, kind: LinkKind): { title: string; site: string } {
+  const host = url.hostname.replace(/^www\.|^m\./, '');
+  const file = decodeURIComponent(url.pathname.split('/').filter(Boolean).at(-1) ?? '');
+  if (host === 'youtu.be' || host === 'youtube.com') return { title: t('Vídeo do YouTube'), site: host };
+  if (host === 'vimeo.com') return { title: t('Vídeo do Vimeo'), site: host };
+  return { title: file || (kind === 'video' ? t('Vídeo') : t('Arquivo')), site: host };
+}
+
+/**
+ * Vídeo ou arquivo por link. É gravado como um link comum (`<p><a href>`), sem player
+ * nem download: o editor não carrega nada do site de origem.
+ */
+export function linkCard({ t }: BlockContext, href: string, kind: LinkKind): HTMLElement {
+  const url = new URL(href);
+  const { title, site } = linkLabel(t, url, kind);
+  const card = node('div', {
+    class: `link-card link-card--${kind}`,
+    contenteditable: 'false',
+    tabindex: '-1',
+    role: 'group',
+    'data-link-card': kind,
+    'data-href': url.href,
+    'aria-label': kind === 'video' ? t('Vídeo: {nome}', { nome: title }) : t('Arquivo: {nome}', { nome: title }),
+  });
+  const icon = node('span', { class: 'link-card__icon', 'data-editor-ui': '', 'aria-hidden': 'true' });
+  icon.innerHTML = iconMarkup(kind === 'video' ? 'play' : 'file');
+  const text = node('span', { class: 'link-card__text', 'data-editor-ui': '' });
+  text.append(node('strong', {}, title), node('span', {}, site));
+  const anchor = node('a', {
+    class: 'link-card__open',
+    'data-editor-ui': '',
+    href: url.href,
+    target: '_blank',
+    rel: 'noopener noreferrer',
+  }, kind === 'video' ? t('Abrir vídeo') : t('Abrir arquivo'));
+  const remove = node('button', {
+    type: 'button',
+    class: 'link-card__remove',
+    'data-editor-ui': '',
+    'data-link-action': 'delete',
+    'aria-label': t('Remover link'),
+    'data-tooltip': t('Remover link'),
+  });
+  remove.innerHTML = iconMarkup('close');
+  card.append(icon, text, anchor, remove);
   return card;
 }
 
@@ -129,7 +297,7 @@ export function parseCodeMarkdown(markdown: string) {
 }
 
 const INLINE = /^(A|B|STRONG|I|EM|U|S|STRIKE|DEL|SUP|SUB|SPAN|FONT|CODE|BR|IMG)$/;
-const NON_EDITABLE = '.table-block, .fold, .code-card, .toc-block, .media-card, hr';
+const NON_EDITABLE = '.table-block, .fold, .code-card, .toc-block, .media-card, .media-row, .link-card, hr';
 
 function isInline(child: Node) {
   return child.nodeType === Node.TEXT_NODE || (child instanceof HTMLElement && INLINE.test(child.tagName));
